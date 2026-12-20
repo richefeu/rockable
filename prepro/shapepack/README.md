@@ -33,6 +33,8 @@ for the cell, overlaps), 1 for a wrong input. An admissible packing may still mi
 | `tolerance`, `margin`, `reach` | 1e-5, 1e-3, 0.6 | lengths relative to the mean Rmax: error on the contacts, smallest gap of the pairs that must not touch, largest gap to be closed (increased if needed) |
 | `rounds n` | 60 | maximum number of selection/closure rounds |
 | `seed n` | 12345 | a seed gives the same packing for any number of threads |
+| `learning none/logistic/network` | none | foresees the gaps that cannot be closed, see below |
+| `learnGrains n`, `learnPackings n` | 200, 60 | size and number of the small packings used to learn |
 
 Two of `nbGrains`, `solidFraction` and the cell are enough. When `nbGrains` and the cell are both given, `solidFraction` is
 ignored.
@@ -69,7 +71,31 @@ On 10 cores (Apple silicon, z = 5):
 | 300 000 | cubes | 0.5 | 4.7 min | 4.6 GB |
 | 300 000 | concave L | 0.4 | 6.7 min | 5.5 GB |
 
-## Neural network
+## Local learning (`learning network` or `learning logistic`)
+
+A few gaps that cannot be closed are enough to break the whole network of contacts at each round, and this happens more
+often as the packing gets larger. With `learning`, shapepack first makes `learnPackings` small periodic packings of
+`learnGrains` grains, with the same shapes and targets, and learns from each selected pair whether its gap could be closed.
+Each pair is described by 17 local quantities (its gap, and the surroundings of its two grains), so what is learnt on
+small packings holds on large ones. In the large packing, the pairs whose probability of staying open is above a threshold
+are replaced before anything moves. The threshold is chosen on 6 packings of 5 `learnGrains` grains, among 0.02 to 0.4
+and "no model": the model is dropped if it does not help, and it is not even tried when more than 10 % of the gaps stay open
+(the contacts are then no longer independent).
+
+`network` is the network of toofus (17-24-2, tanh, softmax and cross-entropy), `logistic` the same without hidden layer.
+The cost (a few seconds to a minute) does not depend on the number of grains. 10 threads, spheres, phi = 0.55, z = 5:
+
+| grains | without: time, z | network: time, z |
+|---|---|---|
+| 10 000 | 78 s, 4.976 | 13 s, 5 |
+| 100 000 | 315 s, 4.976 | 58 s, 4.999 |
+| 100 000, phi = 0.60 | 530 s, 4.820 | 101 s, 5 |
+
+It does not help when nearly all the gaps can be closed, nor near the limit z = 2f (f = 6, 5 for capsules, 3 for spheres),
+where the learning is paid for nothing. The logistic regression did as well as the network in all the cases tested.
+`shapepack_study contacts` measures how well the model learnt on small packings ranks the pairs of a large one.
+
+## Neural network that foresees a whole packing
 
 `shapepack_study` makes many small packings with random targets, then tries to predict what is obtained. The network of
 toofus (`DeepNeuralNetwork.hpp`) is compared with simpler models. Mean
@@ -83,5 +109,4 @@ absolute errors for 1100 packings of 200 grains, 11 shapes, targets often too am
 | network (8-16-16-3) | **0.38** | **0.20** | 0.82 | 0.34 |
 
 For shapes that belong to the campaign, the network tells better than the others what can be reached. For a new shape, it is
-not better than assuming that the targets are met. Therefore `shapepack` does not use it: the loop on the rounds measures and
-corrects the anisotropy directly.
+not better than assuming that the targets are met. Therefore `shapepack` does not use this network, but the local one above.

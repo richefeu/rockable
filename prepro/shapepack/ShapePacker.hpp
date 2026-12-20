@@ -41,10 +41,12 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "ContactModel.hpp"
 #include "Core/Shape.hpp"
 #include "mat9.hpp"
 #include "quat.hpp"
@@ -74,6 +76,10 @@ struct PackTargets {
   double reach{0.6};       ///< largest gap that can be closed, relative to the mean Rmax (increased if needed)
   int rounds{60};          ///< maximum number of selection/closure rounds
   uint64_t seed{12345};
+
+  std::string learning{"none"};  ///< none, logistic or network: foresees the gaps that cannot be closed
+  size_t learnGrains{200};       ///< number of grains of the small packings used to learn
+  int learnPackings{60};         ///< number of these packings
   bool verbose{true};
 
   bool set(const std::string& key, std::istream& is);  ///< returns false if the keyword is unknown
@@ -101,6 +107,9 @@ struct PackReport {
   size_t crossings{0};        ///< vertices found inside another solid (must be 0)
   double time{0.0};
   double timeGrowth{0.0};
+  double timeLearning{0.0};
+  double learnOpen{0.0};       ///< share of the gaps that cannot be closed, in the small packings
+  double learnThreshold{0.0};  ///< a pair is replaced beyond this probability (0 = the model is not used)
   void write(std::ostream& os) const;
 };
 
@@ -112,6 +121,9 @@ class ShapePacker {
   /// Loads the shapes and sets the grains and the cell. Throws std::runtime_error when it is not possible
   void init();
   void run();
+
+  /// Grows the grains, selects the pairs once and tries to close their gaps. For the learning
+  std::vector<ContactSample> sampleContacts();
 
   void saveConf(const std::string& confName, const std::string& shapeName) const;
   void saveContacts(const std::string& name) const;
@@ -193,6 +205,11 @@ class ShapePacker {
   int age{0};           ///< number of evaluations since the list has been built
   double reach{0.0};    ///< current value of target.reach
   double pull{0.0};     ///< largest force that closes a gap (Huber penalty)
+  std::shared_ptr<ContactModel> model;  ///< foresees the gaps that cannot be closed (may be null)
+  double threshold{1.0};
+  double score{0.0};  ///< quality of the best state found by closeGaps()
+  size_t work{0};     ///< number of evaluations of the distances, or of products with their gradient
+  size_t maxWork{SIZE_MAX};  ///< closeGaps() gives up beyond this value of work
   std::map<std::pair<uint32_t, uint32_t>, double> selected;  ///< pairs that have to touch, and their gaps
 
   // forces
@@ -227,6 +244,11 @@ class ShapePacker {
   int newton(int nmax, double margin, double touch, double tolSel);
   void rowsOf(double margin, double touch, std::vector<Row>& rows, double& energy, double& maxOverlap) const;
 
+  size_t addPairs(size_t goal, const std::set<std::pair<uint32_t, uint32_t> >& banned);
+  std::vector<ContactSample> describe(std::vector<std::pair<uint32_t, uint32_t> >& keys) const;
+  size_t replaceDoubtful(size_t goal, std::set<std::pair<uint32_t, uint32_t> >& banned,
+                         const std::map<std::pair<uint32_t, uint32_t>, double>& kept);
+  void learn();
   void closeGaps();
   void relax(double margin, double touch, double tolSel);
   size_t evict(size_t wanted);

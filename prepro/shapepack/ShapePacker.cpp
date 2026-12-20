@@ -121,6 +121,14 @@ bool PackTargets::set(const std::string& key, std::istream& is) {
     is >> rounds;
   } else if (key == "seed") {
     is >> seed;
+  } else if (key == "learning") {
+    is >> learning;
+    if (learning != "none" && learning != "logistic" && learning != "network")
+      throw std::runtime_error("learning must be none, logistic or network");
+  } else if (key == "learnGrains") {
+    is >> learnGrains;
+  } else if (key == "learnPackings") {
+    is >> learnPackings;
   } else if (key == "verbose") {
     is >> verbose;
   } else {
@@ -158,6 +166,9 @@ void PackReport::write(std::ostream& os) const {
      << "isolatedGrains " << isolated << '\n'
      << "clusters " << clusters << '\n'
      << "crossings " << crossings << '\n'
+     << "learnOpen " << learnOpen << '\n'
+     << "learnThreshold " << learnThreshold << '\n'
+     << "timeLearning " << timeLearning << '\n'
      << "timeGrowth " << timeGrowth << '\n'
      << "time " << time << '\n';
 }
@@ -821,6 +832,7 @@ void ShapePacker::buildList(double newSkin, bool keepSubs) {
 // Penalty energy: 1/2 sum (dn - target)^2. A pair that is not selected is only pushed, up to dn = margin. A selected
 // pair is pushed up to dn = touch, and its smallest distance is also pulled down to touch.
 double ShapePacker::forces(double margin, double touch, double& maxOverlap) {
+  work++;
   updateFrames();
   const size_t B = 512;
   const size_t nb = (pairs.size() + B - 1) / B;
@@ -929,7 +941,7 @@ double ShapePacker::fire(int nmax, double margin, double touch, double stopOverl
   std::vector<vec3r> V(N), W(N), u(N), w(N);
   double dt = 0.1, alpha = 0.1, ov = 0.0;
   int good = 0;
-  for (int it = 0; it < nmax; it++) {
+  for (int it = 0; it < nmax && work <= maxWork; it++) {
     buildListIfNeeded(std::max(margin, 0.0));
     forces(margin, touch, ov);
     if (selected.empty() && ov <= stopOverlap) return ov;
@@ -1127,7 +1139,7 @@ int ShapePacker::newton(int nmax, double margin, double touch, double tolSel) {
   buildListIfNeeded(margin);
   updateFrames();
   rowsOf(margin, touch, rows, E, ovl);
-  for (int it = 0; it < nmax; it++) {
+  for (int it = 0; it < nmax && work <= maxWork; it++) {
     // converged when every selected pair touches and no other pair overlaps
     double worst = 0.0;
     for (const Row& r : rows) worst = std::max(worst, fabs(r.r));
@@ -1191,6 +1203,7 @@ int ShapePacker::newton(int nmax, double margin, double touch, double tolSel) {
     double rr = dot(gu, gw, gu, gw);
     const double rr0 = rr;
     for (int cg = 0; cg < 200 && rr > 1e-8 * rr0 && rr > 0.0; cg++) {
+      work++;
       mulJ(pu, pw);
       mulJt(qu, qw);
 #pragma omp parallel for schedule(static)
@@ -1401,13 +1414,244 @@ void ShapePacker::relax(double margin, double touch, double tolSel) {
   newton(30, margin, touch, tolSel);
 }
 
+// Selects pairs up to the number 'goal', and looks farther when there are not enough neighbours (dilute packings)
+size_t ShapePacker::addPairs(size_t goal, const std::set<std::pair<uint32_t, uint32_t> >& banned) {
+  size_t added = select(goal, banned);
+  while (selected.size() < goal && reach < 2.0) {
+    reach *= 1.3;
+    buildList((reach + 0.1) * meanRmax, false);
+    added += select(goal, banned);
+  }
+  return added;
+}
+
+// ==================================================================================================
+//  LEARNING WHICH GAPS CANNOT BE CLOSED
+// ==================================================================================================
+
+// The list must hold the sub-contacts. For each of the two grains: number of its other selected pairs, sum of their gaps,
+// same sum projected on the normal of the pair, largest and smallest cosines between their normals and the one of the
+// pair, number of close neighbours that are not selected, largest cosine with them, lever arm of the contact
+std::vector<ContactSample> ShapePacker::describe(std::vector<std::pair<uint32_t, uint32_t> >& keys) const {
+  const double close = 0.1 * meanRmax;
+  std::vector<Hit> H1(pairs.size());
+  std::vector<double> gap(pairs.size());
+#pragma omp parallel for schedule(dynamic, 256)
+  for (size_t k = 0; k < pairs.size(); k++) gap[k] = pairGap(pairs[k], &H1[k]);
+
+  std::vector<std::vector<std::pair<size_t, double> > > around(grains.size());  // pair, sign of the outward normal
+  std::vector<size_t> sel;
+  for (size_t k = 0; k < pairs.size(); k++) {
+    if (gap[k] > 1e149 || (!pairs[k].selected && gap[k] > close)) continue;
+    around[pairs[k].i].push_back({k, -1.0});
+    around[pairs[k].j].push_back({k, 1.0});
+    if (pairs[k].selected) sel.push_back(k);
+  }
+
+  keys.resize(sel.size());
+  std::vector<ContactSample> out(sel.size());
+#pragma omp parallel for schedule(dynamic, 256)
+  for (size_t m = 0; m < sel.size(); m++) {
+    const size_t k = sel[m];
+    const Pair& p = pairs[k];
+    std::array<double, 8> f[2];
+    for (int side = 0; side < 2; side++) {
+      const vec3r outward = (side ? 1.0 : -1.0) * H1[k].n;
+      double degree = 0, sum = 0, along = 0, cmax = -1, cmin = 1, others = 0, cother = -1;
+      for (const auto& q : around[side ? p.j : p.i]) {
+        if (q.first == k) continue;
+        const double c = q.second * (H1[q.first].n * outward);
+        if (pairs[q.first].selected) {
+          const double g = gap[q.first] / meanRmax;
+          degree++;
+          sum += g;
+          along += g * c;
+          cmax = std::max(cmax, c);
+          cmin = std::min(cmin, c);
+        } else {
+          others++;
+          cother = std::max(cother, c);
+        }
+      }
+      vec3r a = H1[k].a;
+      if (side) a -= grains[p.j].x + p.shift - grains[p.i].x;
+      f[side] = {degree, sum, along, cmax, cmin, others, cother, norm(cross(a, H1[k].n)) / meanRmax};
+    }
+    keys[m] = {p.i, p.j};
+    out[m].x[0] = gap[k] / meanRmax;
+    for (int e = 0; e < 8; e++) {
+      out[m].x[1 + 2 * e] = std::min(f[0][e], f[1][e]);
+      out[m].x[2 + 2 * e] = std::max(f[0][e], f[1][e]);
+    }
+  }
+  return out;
+}
+
+std::vector<ContactSample> ShapePacker::sampleContacts() {
+  std::vector<ContactSample> samples;
+  if (!grow()) return samples;
+  const double tol = target.tol * meanRmax, margin = target.margin * meanRmax;
+  const double nearSkin = std::max(0.1 * meanRmax, 4.0 * margin);
+  fire(5000, margin, 0.0, 0.1 * tol);
+  reach = target.reach;
+  selected.clear();
+  buildList((reach + 0.1) * meanRmax, false);
+  addPairs((size_t)llround(0.5 * target.coordination * (double)grains.size()), {});
+  buildList(nearSkin);
+  std::vector<std::pair<uint32_t, uint32_t> > keys;
+  samples = describe(keys);
+  relax(margin, -0.5 * tol, 0.4 * tol);
+  buildList(nearSkin);
+  std::map<std::pair<uint32_t, uint32_t>, double> gap;
+  for (const Pair& p : pairs)
+    if (p.selected) gap[{p.i, p.j}] = pairGap(p);
+  for (size_t k = 0; k < keys.size(); k++) samples[k].open = gap[keys[k]] > 0.02 * smallestMinkowski;
+  return samples;
+}
+
+// The pairs that have just been selected are judged before anything moves; those of 'kept' are known to be closed
+size_t ShapePacker::replaceDoubtful(size_t goal, std::set<std::pair<uint32_t, uint32_t> >& banned,
+                                    const std::map<std::pair<uint32_t, uint32_t>, double>& kept) {
+  size_t replaced = 0;
+  std::vector<std::pair<uint32_t, uint32_t> > keys;
+  for (int it = 0; it < 8; it++) {
+    buildList(std::max(0.1, 4.0 * target.margin) * meanRmax);
+    const std::vector<double> p = model->predict(describe(keys));
+    size_t bad = 0;
+    for (size_t k = 0; k < keys.size(); k++) {
+      if (p[k] <= threshold || kept.count(keys[k])) continue;
+      selected.erase(keys[k]);
+      banned.insert(keys[k]);
+      bad++;
+    }
+    if (bad == 0) break;
+    replaced += bad;
+    buildList((reach + 0.1) * meanRmax, false);
+    select(goal, banned);
+  }
+  return replaced;
+}
+
+// Small periodic packings with the same targets are made. Each selected pair gives an example (closed or not) to the
+// model. The threshold is then the one that works best on a few larger packings, where 'no model' is also a candidate
+void ShapePacker::learn() {
+  const double t0 = now();
+  PackTargets small = target;
+  small.learning = "none";
+  small.verbose = false;
+  small.periodic = true;
+  small.cellGiven = false;
+  small.boxRatio = vec3r(1.0, 1.0, 1.0);
+  small.solidFraction = report.solidFraction;
+  small.nbGrains = std::max((size_t)2, target.learnGrains);
+
+  // the number of grains is increased if the cell is too small
+  for (int trial = 0;; trial++) {
+    try {
+      for (uint64_t s = 1; s <= 3; s++) {
+        ShapePacker P;
+        P.target = small;
+        P.target.seed = target.seed + s;
+        P.init();
+      }
+      break;
+    } catch (const std::exception&) {
+      if (trial == 12) throw;
+      small.nbGrains += small.nbGrains / 3 + 1;
+    }
+  }
+
+  std::vector<std::vector<ContactSample> > part(std::max(1, target.learnPackings));
+#pragma omp parallel for schedule(dynamic, 1)
+  for (size_t k = 0; k < part.size(); k++) {
+    try {
+      ShapePacker P;
+      P.target = small;
+      P.target.seed = target.seed + 1000 + k;
+      P.init();
+      part[k] = P.sampleContacts();
+    } catch (const std::exception&) {  // with several sizes, a cell may still be too small
+    }
+  }
+  std::vector<ContactSample> samples;
+  size_t open = 0;
+  for (const auto& p : part) samples.insert(samples.end(), p.begin(), p.end());
+  for (const ContactSample& s : samples) open += s.open;
+  report.learnOpen = samples.empty() ? 0.0 : (double)open / (double)samples.size();
+  std::ostringstream os;
+  os << "learning: " << samples.size() << " pairs in packings of " << small.nbGrains << " grains, "
+     << 100.0 * report.learnOpen << " % cannot be closed";
+  log(os.str());
+  if (open < 20 || report.learnOpen > 0.1) {
+    log("learning: the model is not used (too few examples, or too many gaps that cannot be closed)");
+    report.timeLearning = now() - t0;
+    return;
+  }
+
+  auto M = std::make_shared<ContactModel>(target.learning == "network" ? 24 : 0);
+  M->fit(samples, 1);
+
+  const std::vector<double> thresholds = {0.0, 0.02, 0.03, 0.05, 0.1, 0.2, 0.4};  // 0: without the model
+  const size_t nt = thresholds.size(), nv = 6;
+  std::vector<ShapePacker> grown(nv);
+  std::vector<char> ok(nv, 0);
+#pragma omp parallel for schedule(dynamic, 1)
+  for (size_t v = 0; v < nv; v++) {
+    try {
+      grown[v].target = small;
+      grown[v].target.nbGrains = 5 * small.nbGrains;
+      grown[v].target.rounds = std::min(target.rounds, 20);
+      grown[v].target.seed = target.seed + 5000 + v;
+      grown[v].init();
+      ok[v] = grown[v].grow();
+      grown[v].fire(5000, small.margin * grown[v].meanRmax, 0.0, 0.1 * small.tol * grown[v].meanRmax);
+    } catch (const std::exception&) {
+    }
+  }
+  std::vector<double> quality(nt * nv, 0.0), cost(nt * nv, 0.0);
+  auto test = [&](size_t k) {
+    if (!ok[k % nv]) return;
+    ShapePacker P = grown[k % nv];
+    P.threshold = thresholds[k / nv];
+    P.work = 0;
+    if (k >= nv) {  // a model that needs more work than no model at all is stopped
+      P.model = M;
+      P.maxWork = (size_t)cost[k % nv];
+    }
+    P.closeGaps();
+    quality[k] = P.score;
+    cost[k] = (double)P.work;
+  };
+#pragma omp parallel for schedule(dynamic, 1)
+  for (size_t k = 0; k < nv; k++) test(k);
+#pragma omp parallel for schedule(dynamic, 1)
+  for (size_t k = nv; k < nt * nv; k++) test(k);
+  std::vector<double> q(nt, 0.0), c(nt, 0.0);
+  for (size_t k = 0; k < nt * nv; k++) {
+    q[k / nv] += quality[k] / nv;
+    c[k / nv] += cost[k] / nv;
+  }
+  // the cheapest one among those that are as good as the best
+  const double best = *std::max_element(q.begin(), q.end());
+  size_t chosen = nt;
+  for (size_t t = 0; t < nt; t++) {
+    std::ostringstream ot;
+    ot << "learning: threshold " << thresholds[t] << (t ? "" : " (no model)") << ", score " << q[t] << ", work " << c[t];
+    log(ot.str());
+    if (q[t] >= best - 0.002 && (chosen == nt || c[t] < c[chosen])) chosen = t;
+  }
+  report.learnThreshold = threshold = thresholds[chosen];
+  if (threshold > 0.0) model = M;
+  report.timeLearning = now() - t0;
+  log("learning: threshold " + std::to_string(threshold) + " kept, in " + std::to_string(report.timeLearning) + " s");
+}
+
 void ShapePacker::closeGaps() {
   const double tol = target.tol * meanRmax;
   const double margin = target.margin * meanRmax;
   const double touch = -0.5 * tol;  // so that Rockable sees the contacts (dn < 0)
   const double nearSkin = std::max(0.1 * meanRmax, 4.0 * margin);
   reach = target.reach;
-  double farSkin = (reach + 0.1) * meanRmax;
   const size_t wanted = (size_t)llround(0.5 * target.coordination * (double)grains.size());
 
   std::set<std::pair<uint32_t, uint32_t> > banned;
@@ -1449,16 +1693,11 @@ void ShapePacker::closeGaps() {
     return std::make_pair(false, released);
   };
 
-  for (int round = 0; round < target.rounds; round++) {
+  for (int round = 0; round < target.rounds && work <= maxWork; round++) {
     const size_t goal = std::min(wanted, selected.size() + batch);
-    buildList(selected.size() < goal ? farSkin : nearSkin, false);
-    size_t added = select(goal, banned);
-    while (selected.size() < goal && reach < 2.0) {  // not enough neighbours (dilute packings)
-      reach *= 1.3;
-      farSkin = (reach + 0.1) * meanRmax;
-      buildList(farSkin, false);
-      added += select(goal, banned);
-    }
+    buildList(selected.size() < goal ? (reach + 0.1) * meanRmax : nearSkin, false);
+    size_t added = addPairs(goal, banned);
+    if (model) log("model: " + std::to_string(replaceDoubtful(goal, banned, bestSelected)) + " pairs replaced");
     buildList(nearSkin);
     relax(margin, touch, 0.4 * tol);
     auto res = repair();
@@ -1478,9 +1717,9 @@ void ShapePacker::closeGaps() {
        << " closed, anisotropy " << aniso << (res.first ? "" : " (not admissible)");
     log(os.str());
 
-    const double score = wanted ? (double)n / (double)wanted - 0.2 * errAniso : 0.0;
-    if (res.first && (bestSelected.empty() || score > bestScore + 0.002)) {
-      bestScore = score;
+    const double current = wanted ? (double)n / (double)wanted - 0.2 * errAniso : 0.0;
+    if (res.first && (bestSelected.empty() || current > bestScore + 0.002)) {
+      bestScore = current;
       best = grains;
       bestSelected = selected;
       stagnation = 0;
@@ -1507,6 +1746,7 @@ void ShapePacker::closeGaps() {
   }
   grains = best;
   selected = bestSelected;
+  score = bestScore;
 }
 
 // ==================================================================================================
@@ -1613,7 +1853,10 @@ void ShapePacker::run() {
     report.solidFraction *= scale * scale * scale;
     scale = 1.0;
   }
-  if (target.coordination > 0.0) closeGaps();
+  if (target.coordination > 0.0) {
+    if (target.learning != "none") learn();
+    closeGaps();
+  }
   measure();
   report.time = now() - t0;
 }

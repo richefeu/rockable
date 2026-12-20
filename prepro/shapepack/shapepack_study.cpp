@@ -320,11 +320,79 @@ static int learn(const std::string& dataFile, const std::string& netFile) {
   return 0;
 }
 
+// ------------------------------------------------------------------------------------------------
+//  FROM SMALL TO LARGE PACKINGS (see ContactModel.hpp)
+// ------------------------------------------------------------------------------------------------
+
+// The gaps that cannot be closed are learnt on small packings, then foreseen on a large one. One line is written:
+// shape phi z, share of these gaps in % (small, large), ranking quality on the large packing of: the gap alone, the
+// logistic regression, the network (learnt on 5, then on all the small packings), the network learnt on another
+// large packing. Then the loss of quality when the values of one quantity are shuffled (the gap, and the 8 quantities
+// of the surroundings)
+static int contacts(const std::string& shapeFile, const std::string& shape, double phi, double z, int nbSmall,
+                    size_t nSmall, size_t nLarge) {
+  auto sample = [&](size_t n, uint64_t seed) {
+    ShapePacker P;
+    P.target.shapeFile = shapeFile;
+    P.target.shapes = {{shape, 1.0}};
+    P.target.nbGrains = n;
+    P.target.solidFraction = phi;
+    P.target.coordination = z;
+    P.target.seed = seed;
+    P.target.verbose = false;
+    P.init();
+    return P.sampleContacts();
+  };
+  auto share = [](const std::vector<ContactSample>& s) {
+    double n = 0;
+    for (const ContactSample& c : s) n += c.open;
+    return 100.0 * n / (double)s.size();
+  };
+  std::vector<std::vector<ContactSample> > part(nbSmall);
+#pragma omp parallel for schedule(dynamic, 1)
+  for (int k = 0; k < nbSmall; k++) part[k] = sample(nSmall, 1 + k);
+  std::vector<ContactSample> few, all;
+  for (int k = 0; k < nbSmall; k++) {
+    all.insert(all.end(), part[k].begin(), part[k].end());
+    if (k < 5) few.insert(few.end(), part[k].begin(), part[k].end());
+  }
+  const std::vector<ContactSample> other = sample(nLarge, 10001), large = sample(nLarge, 10002);
+
+  std::vector<double> gap;
+  for (const ContactSample& c : large) gap.push_back(c.x[0]);
+  auto quality = [&](int hidden, const std::vector<ContactSample>& s) {
+    ContactModel M(hidden);
+    M.fit(s, 1);
+    return rankingQuality(M.predict(large), large);
+  };
+  printf("%s %g %g  %.3f %.3f  %.3f %.3f %.3f %.3f %.3f ", shape.c_str(), phi, z, share(all), share(large),
+         rankingQuality(gap, large), quality(0, all), quality(24, few), quality(24, all), quality(24, other));
+
+  ContactModel M(24);
+  M.fit(all, 1);
+  const double ref = rankingQuality(M.predict(large), large);
+  std::mt19937 eng(1);
+  std::vector<size_t> order(large.size());
+  std::iota(order.begin(), order.end(), 0);
+  for (int q = 0; q < 9; q++) {
+    std::shuffle(order.begin(), order.end(), eng);
+    std::vector<ContactSample> mixed = large;
+    for (size_t k = 0; k < large.size(); k++)
+      for (int c = (q ? 2 * q - 1 : 0); c <= 2 * q; c++) mixed[k].x[c] = large[order[k]].x[c];
+    printf(" %.3f", ref - rankingQuality(M.predict(mixed), large));
+  }
+  printf("\n");
+  return 0;
+}
+
 int main(int argc, char const* argv[]) {
   const std::string cmd = argc > 1 ? argv[1] : "";
   if (cmd == "campaign" && argc >= 5) return campaign(argv[2], argv[3], atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 200);
   if (cmd == "learn" && argc >= 3) return learn(argv[2], argc > 3 ? argv[3] : "");
+  if (cmd == "contacts" && argc >= 6)
+    return contacts(argv[2], argv[3], atof(argv[4]), atof(argv[5]), 60, 200, argc > 6 ? atoi(argv[6]) : 10000);
   std::cerr << "Usage: shapepack_study campaign shapes.txt data.txt nbRuns [nbGrains]\n"
-               "       shapepack_study learn data.txt [network.txt]\n";
+               "       shapepack_study learn data.txt [network.txt]\n"
+               "       shapepack_study contacts shapes.txt shapeName solidFraction coordination [nbGrains]\n";
   return 1;
 }

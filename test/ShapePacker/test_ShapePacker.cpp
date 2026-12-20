@@ -121,6 +121,8 @@ int main(int argc, char const* argv[]) {
             "shape jack 1 shape cube 1 h 5 1 0 0 5 0 0 0 5 solidFraction 0.3 coordination 4");
     packing("box with walls, polydisperse mixture", argv[1],
             "periodic 0 homothety 0.7 1.3 nbGrains 120 solidFraction 0.3 coordination 4");
+    packing("concave solids, with the local learning", argv[1],
+            "shape ell 1 nbGrains 120 solidFraction 0.35 coordination 7 learning network learnGrains 60 learnPackings 20");
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;
