@@ -1,0 +1,14 @@
+# run: shapepack input.txt -o pack      then: see pack.conf
+shapeFile shapes.txt
+shape ell 1            # name, proportion in number
+shape cube 0.5
+homothety 0.8 1.2
+
+periodic 1
+nbGrains 1000
+solidFraction 0.4
+
+coordination 5
+contactAnisotropy 0.5
+axis 0 0 1
+seed 1

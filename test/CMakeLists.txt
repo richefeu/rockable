@@ -36,6 +36,15 @@ add_executable(test_ShapeMesh ${TEST_DIR}/ShapeSDF/test_ShapeMesh.cpp)
 target_link_libraries(test_ShapeMesh PUBLIC Rockable_core)
 add_test(NAME ShapeMesh COMMAND test_ShapeMesh ${TEST_DIR}/input/518_poly/shape.shp)
 
+# shapepack (geometric assembly): the contacts are checked with the functions of Rockable
+if(ROCKABLE_ENABLE_PERIODIC)
+  set(SHAPEPACK_DIR ${TEST_DIR}/../prepro/shapepack)
+  add_executable(test_ShapePacker ${TEST_DIR}/ShapePacker/test_ShapePacker.cpp ${SHAPEPACK_DIR}/ShapePacker.cpp)
+  target_include_directories(test_ShapePacker PRIVATE ${SHAPEPACK_DIR})
+  target_link_libraries(test_ShapePacker PUBLIC Rockable_core)
+  add_test(NAME ShapePacker COMMAND test_ShapePacker ${SHAPEPACK_DIR}/example/shapes.txt)
+endif()
+
 add_regression_test(2_prismes_gravity
   2_prismes_gravity 2_prismes_gravity.conf conf1 regression_2_prismes_gravity.conf)
 add_regression_test(50_prismes_gravity
