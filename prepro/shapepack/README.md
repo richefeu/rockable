@@ -26,9 +26,13 @@ for the cell, overlaps), 1 for a wrong input. An admissible packing may still mi
 | `boxSize Lx Ly Lz` or `h` (9 values) | | the cell, sheared if needed for `h` (each column is a side) |
 | `boxRatio rx ry rz` | 1 1 1 | proportions of the cell when its size is not given |
 | `coordination z` | 4 | mean number of touching neighbours (0: nothing is imposed) |
-| `contactAnisotropy a` | 0 | in [-1, 2], see below |
-| `axis x y z` | 0 0 1 | direction *d* of the two anisotropies |
-| `orientation k` | 0 | the longest axes *u* are drawn with the density exp(*k* (*u.d*)²): *k* > 0 along *d*, *k* < 0 normal to it |
+| `contactAnisotropy a` | 0 | in [-1, 2], see below; `free`: no quota, *a* is measured and not imposed |
+| `axis x y z` | 0 0 1 | direction *d* of the contact anisotropy |
+| `orientationSpread sigma` | | in degrees: the axes *u* of the grains are spread around *e*, see below |
+| `orientation k` | 0 | or the axes *u* are drawn with the density exp(*k* (*u.e*)²): *k* > 0 along *e*, *k* < 0 normal to it |
+| `orientationAxis x y z` | *d* | direction *e* of the orientation of the grains |
+| `shapeAxis long/middle/short` | long | the axis *u* of each shape: principal axis of inertia with the smallest, middle or largest moment |
+| `orientationLock 0/1` | 1 | when an orientation is imposed, the grains only turn around *u*, so that the drawn orientations are kept |
 | `connected 0/1` | 1 | start from a spanning tree, to get a single cluster (if `coordination` ≥ 2) |
 | `tolerance`, `margin`, `reach` | 1e-5, 1e-3, 0.6 | lengths relative to the mean Rmax: error on the contacts, smallest gap of the pairs that must not touch, largest gap to be closed (increased if needed) |
 | `rounds n` | 60 | maximum number of selection/closure rounds |
@@ -40,7 +44,32 @@ Two of `nbGrains`, `solidFraction` and the cell are enough. When `nbGrains` and 
 ignored.
 
 `a` is defined by the density of the contact normals, E(n) = (1 + a P₂(n·d)) / 4π, and measured by a = 5 ⟨P₂(n·d)⟩.
-There is one normal per touching pair, that of its smallest distance.
+There is one normal per touching pair, that of its smallest distance. With `contactAnisotropy free`, the pairs are selected
+by their gap only, and *a* is what the packing gives (it may then be outside [-1, 2]: a = 5 ⟨P₂⟩ lies in [-2.5, 5]).
+
+## Orientation of the grains
+
+The shapes are written in their principal frame (`I/m` gives the three moments, computed if missing), and `shapeAxis`
+picks one of the principal axes, *u*. It must be unique: an axis whose moment equals another one within 1 % (all the axes
+of a cube or of a sphere, the long axis of a disc) does not define a direction, and the orientation of this shape is left
+at random, with a warning.
+
+`orientationSpread sigma` draws *u* with the Watson density exp(*k* (*u.e*)²), *k* being chosen so that
+σ = √(⟨θ²⟩/2), with θ the angle between the axis *u* and *e* (θ ≤ 90°). For a small σ, the two components of the tilt
+are Gaussian with the standard deviation σ (k ≈ 1/(2σ²)). `sigma 0` aligns all the axes; σ tends to 43.3° for random
+orientations, which is the upper bound. The rotation around *u* is random.
+
+The report gives the measured `orientationSpread` (same definition, in degrees) and `nematicOrder` ⟨P₂(*u.e*)⟩, before
+(`...Init`) and after the closure of the gaps; the shapes whose axis is not unique are left out.
+
+By default the orientations are locked: a grain may only turn around its axis *u*, so the measured spread is exactly
+the drawn one. This removes degrees of freedom, and the coordination that can be reached is lower: z ≤ 2f with f = 3
+for an axisymmetric shape (capsule), f = 4 otherwise. With `orientationLock 0`, the grains turn freely while they grow
+and touch; the orientations then drift (aligned capsules at phi = 0.5 end with σ ≈ 15°).
+
+The orientation of the grains and the anisotropy of the contacts are coupled: aligned capsules touch by their sides, and
+imposing isotropic normals on them is slow and may fail, whereas `contactAnisotropy free` gives a ≈ -1. On 1000 capsules
+(aspect ratio 2, phi = 0.5, z = 4, aligned): 11 s with a = 0 imposed, 0.4 s with `free`.
 
 ## Method
 
@@ -54,6 +83,8 @@ The distances have the same definition as in `Interaction.cpp`, with -tol ≤ dn
 
 ## Limits
 
+- A locked orientation can prevent the growth in dense packings (capsules at phi = 0.62 with σ = 15°): the report then
+  says `admissible 0`.
 - The targets are not independent. If they are not compatible, the best state found is kept (for instance, contacts along
   the direction of aligned capsules).
 - The periodic cell must be wider than 4 Rmax, as `rockable` considers a single image of each neighbour.

@@ -67,8 +67,16 @@ struct PackTargets {
 
   double coordination{4.0};  ///< mean number of touching neighbours (0 = no contact is imposed)
   double contactAniso{0.0};  ///< a in E(n) = (1 + a P2(n.d)) / 4pi, in [-1, 2]
-  double orientAniso{0.0};   ///< concentration k of p(u) ~ exp(k (u.d)^2), u = longest axis of the grain
+  bool contactAnisoFree{false};  ///< no quota on the normals: a is measured, not imposed
   vec3r axis{0.0, 0.0, 1.0};  ///< the direction d
+
+  /// orientation of the grains: a principal axis u of each shape (long, middle or short) is drawn around a direction
+  double orientAniso{0.0};        ///< concentration k of p(u) ~ exp(k (u.e)^2)
+  double orientSpread{-1.0};      ///< or the spread sigma, in degrees (< 0: not given), see README.md
+  std::string shapeAxis{"long"};  ///< long, middle or short: the axis of smallest, middle or largest I/m
+  vec3r orientAxis;               ///< the direction e (default: d)
+  bool orientLock{true};          ///< the grains only turn around their principal axis, so the orientations are kept
+  bool orientAxisGiven{false};
   bool connected{true};       ///< a single cluster is sought (needs coordination >= 2)
 
   double tol{1.0e-5};      ///< tolerance on the distances, relative to the mean Rmax
@@ -97,8 +105,10 @@ struct PackReport {
   size_t nbWallContacts{0};
   double contactAniso{0.0};
   double contactAnisoInit{0.0};
-  double nematic{0.0};        ///< <P2(u.d)> of the longest axes
+  double nematic{0.0};        ///< <P2(u.e)> of the principal axes u
   double nematicInit{0.0};
+  double orientSpread{0.0};   ///< sqrt(<theta^2> / 2), in degrees, with theta = acos|u.e|
+  double orientSpreadInit{0.0};
   mat9r fabric;
   double maxOverlap{0.0};     ///< largest overlap (length)
   double maxGap{0.0};         ///< largest |dn| among the touching pairs
@@ -144,7 +154,9 @@ class ShapePacker {
     std::vector<double> er, fr;  ///< their radii (Minkowski radius excluded)
     vec3r bmin, bmax;            ///< AABB, in the body frame, of the skeleton
     double Rmax{0.0};
-    vec3r longAxis;
+    vec3r longAxis;       ///< longest side of the AABB (only used to draw isotropic orientations)
+    vec3r mainAxis;       ///< the principal axis chosen with shapeAxis
+    bool oriented{false};  ///< mainAxis is unique, so the orientation of this shape is controlled
     bool axisymmetric{false};
   };
 
@@ -210,6 +222,7 @@ class ShapePacker {
   double score{0.0};  ///< quality of the best state found by closeGaps()
   size_t work{0};     ///< number of evaluations of the distances, or of products with their gradient
   size_t maxWork{SIZE_MAX};  ///< closeGaps() gives up beyond this value of work
+  bool lockAxis{false};      ///< see lockRotation()
   std::map<std::pair<uint32_t, uint32_t>, double> selected;  ///< pairs that have to touch, and their gaps
 
   // forces
@@ -223,7 +236,9 @@ class ShapePacker {
   void log(const std::string& msg) const;
   void loadBodies();
   void placeDilute();
-  vec3r randomDirectionWatson(double k, const std::function<double()>& u01) const;
+  vec3r randomDirectionWatson(double k, const vec3r& d, const std::function<double()>& u01) const;
+  static double watsonFromSpread(double sigma);
+  vec3r lockRotation(size_t i, const vec3r& w) const;
 
   void updateFrames();
   /// The skin of a selected pair is increased by its gap, so that its closest elements are always in the list
@@ -254,6 +269,7 @@ class ShapePacker {
   size_t evict(size_t wanted);
   size_t select(size_t wanted, const std::set<std::pair<uint32_t, uint32_t> >& banned);
   double nematicOrder() const;
+  double orientationSpread() const;
   void measure();
   size_t countCrossings() const;
 };

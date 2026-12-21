@@ -42,6 +42,7 @@
 #include <iomanip>
 #include <numeric>
 #include <random>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 
@@ -104,9 +105,29 @@ bool PackTargets::set(const std::string& key, std::istream& is) {
   } else if (key == "coordination") {
     is >> coordination;
   } else if (key == "contactAnisotropy") {
-    is >> contactAniso;
+    std::string v;
+    is >> v;
+    contactAnisoFree = (v == "free");
+    if (!contactAnisoFree) {
+      try {
+        contactAniso = std::stod(v);
+      } catch (...) {
+        throw std::runtime_error("contactAnisotropy takes a number or 'free'");
+      }
+    }
   } else if (key == "orientation") {
     is >> orientAniso;
+  } else if (key == "orientationSpread") {
+    is >> orientSpread;
+  } else if (key == "orientationAxis") {
+    is >> orientAxis;
+    orientAxisGiven = true;
+  } else if (key == "orientationLock") {
+    is >> orientLock;
+  } else if (key == "shapeAxis") {
+    is >> shapeAxis;
+    if (shapeAxis != "long" && shapeAxis != "middle" && shapeAxis != "short")
+      throw std::runtime_error("shapeAxis must be long, middle or short");
   } else if (key == "axis") {
     is >> axis;
   } else if (key == "connected") {
@@ -161,6 +182,8 @@ void PackReport::write(std::ostream& os) const {
      << "fabric " << fabric << '\n'
      << "nematicOrderInit " << nematicInit << '\n'
      << "nematicOrder " << nematic << '\n'
+     << "orientationSpreadInit " << orientSpreadInit << '\n'
+     << "orientationSpread " << orientSpread << '\n'
      << "maxOverlap " << maxOverlap << '\n'
      << "maxTouchingDistance " << maxGap << '\n'
      << "isolatedGrains " << isolated << '\n'
@@ -181,10 +204,18 @@ void ShapePacker::log(const std::string& msg) const {
 //  INITIALISATION
 // ==================================================================================================
 
-void ShapePacker::loadBodies() {
-  std::ifstream is(target.shapeFile);
-  if (!is) throw std::runtime_error("cannot read the shape file '" + target.shapeFile + "'");
+// The mass properties that are not in the file are computed with rand() (Monte Carlo): the library is read once, so
+// that the small packings of the learning, made in parallel, share the same shapes and the result does not depend on
+// the threads
+static std::vector<Shape> shapeLibrary(const std::string& file) {
+  static std::mutex mutex;
+  static std::map<std::string, std::vector<Shape> > cache;
+  std::lock_guard<std::mutex> lock(mutex);
+  auto it = cache.find(file);
+  if (it != cache.end()) return it->second;
 
+  std::ifstream is(file);
+  if (!is) throw std::runtime_error("cannot read the shape file '" + file + "'");
   std::vector<Shape> lib;
   std::string token;
   while (is >> token) {
@@ -197,6 +228,12 @@ void ShapePacker::loadBodies() {
     }
     lib.push_back(S);
   }
+  cache[file] = lib;
+  return lib;
+}
+
+void ShapePacker::loadBodies() {
+  std::vector<Shape> lib = shapeLibrary(target.shapeFile);
   if (target.shapes.empty()) {
     for (const Shape& S : lib) target.shapes.push_back({S.name, 1.0});
   }
@@ -223,6 +260,21 @@ void ShapePacker::loadBodies() {
     int longest = (len.x >= len.y && len.x >= len.z) ? 0 : (len.y >= len.z ? 1 : 2);
     B.longAxis.reset();
     B.longAxis[longest] = 1.0;
+    // the shapes are written in their principal frame: I/m gives the moments of the axes x, y and z
+    {
+      const vec3r& I = S.inertia_mass;
+      int order[3] = {0, 1, 2};
+      std::sort(order, order + 3, [&](int a, int b) { return I[a] < I[b]; });
+      const int pick = target.shapeAxis == "long" ? 0 : (target.shapeAxis == "middle" ? 1 : 2);
+      const int ax = order[pick];
+      B.mainAxis.reset();
+      B.mainAxis[ax] = 1.0;
+      // the axis is unique if its moment differs from the two others (1 %)
+      B.oriented = true;
+      for (int d = 0; d < 3; d++)
+        if (d != ax && fabs(I[d] - I[ax]) <= 0.01 * std::max(I[d], I[ax])) B.oriented = false;
+      if (I[ax] <= 0.0) B.oriented = false;
+    }
 
     double shortestEdge = 1e300;
     for (const auto& e : S.edge) {
@@ -261,14 +313,20 @@ void ShapePacker::loadBodies() {
   }
 }
 
-vec3r ShapePacker::randomDirectionWatson(double k, const std::function<double()>& u01) const {
+vec3r ShapePacker::randomDirectionWatson(double k, const vec3r& d, const std::function<double()>& u01) const {
   // rejection on c = cos(theta), p(c) ~ exp(k c^2)
   double c;
-  do {
-    c = 2.0 * u01() - 1.0;
-  } while (u01() > exp(k > 0.0 ? k * (c * c - 1.0) : k * c * c));
+  if (k <= 50.0) {
+    do {
+      c = 2.0 * u01() - 1.0;
+    } while (u01() > exp(k > 0.0 ? k * (c * c - 1.0) : k * c * c));
+  } else {  // concentrated: |c| is drawn from exp(k (c - 1)) >= exp(k (c^2 - 1)), accepted with exp(-k c (1 - c))
+    do {
+      c = 1.0 + std::log(1.0 - u01() * (1.0 - exp(-k))) / k;
+    } while (u01() > exp(-k * c * (1.0 - c)));
+    if (u01() < 0.5) c = -c;
+  }
   double s = sqrt(std::max(0.0, 1.0 - c * c)), phi = 2.0 * M_PI * u01();
-  vec3r d = target.axis;
   vec3r t = (fabs(d.x) < 0.9) ? vec3r(1, 0, 0) : vec3r(0, 1, 0);
   vec3r e1 = cross(d, t);
   e1.normalize();
@@ -276,12 +334,66 @@ vec3r ShapePacker::randomDirectionWatson(double k, const std::function<double()>
   return c * d + s * cos(phi) * e1 + s * sin(phi) * e2;
 }
 
+/// <theta^2> for the density exp(k cos^2 theta) of an axis (theta in [0, pi/2])
+static double meanTheta2(double k) {
+  const int n = 20000;  // Simpson
+  const double h = 0.5 * M_PI / n;
+  double num = 0.0, den = 0.0;
+  for (int i = 0; i <= n; i++) {
+    double t = i * h, c = cos(t);
+    double w = (i == 0 || i == n) ? 1.0 : (i % 2 ? 4.0 : 2.0);
+    double f = w * exp(k > 0.0 ? k * (c * c - 1.0) : k * c * c) * sin(t);
+    num += f * t * t;
+    den += f;
+  }
+  return num / den;
+}
+
+/// The concentration k of the Watson density exp(k (u.e)^2) such that sqrt(<theta^2> / 2) = sigma (in radians).
+/// For a small sigma, the two components of the tilt are Gaussian with the deviation sigma, and k = 1 / (2 sigma^2)
+double ShapePacker::watsonFromSpread(double sigma) {
+  const double kmax = 1.0e5;
+  if (sqrt(0.5 * meanTheta2(kmax)) >= sigma) return 1.0 / (2.0 * sigma * sigma);
+  double lo = std::log(1.0e-8), hi = std::log(kmax);  // sigma decreases as k increases
+  for (int it = 0; it < 100; it++) {
+    double mid = 0.5 * (lo + hi);
+    if (sqrt(0.5 * meanTheta2(exp(mid))) > sigma)
+      lo = mid;
+    else
+      hi = mid;
+  }
+  return exp(0.5 * (lo + hi));
+}
+
 void ShapePacker::init() {
-  if (target.contactAniso < -1.0 || target.contactAniso > 2.0)
+  if (!target.contactAnisoFree && (target.contactAniso < -1.0 || target.contactAniso > 2.0))
     throw std::runtime_error("contactAnisotropy must be in [-1, 2], otherwise the density of normals is negative");
   if (target.hmin <= 0.0 || target.hmax < target.hmin) throw std::runtime_error("bad range of homothety");
   target.axis.normalize();
+  if (!target.orientAxisGiven) target.orientAxis = target.axis;
+  if (norm(target.orientAxis) == 0.0) throw std::runtime_error("orientationAxis is zero");
+  target.orientAxis.normalize();
+  const double sigmaIso = sqrt(0.5 * (M_PI - 2.0)) * 180.0 / M_PI;  // isotropic orientations: 43.3 degrees
+  if (target.orientSpread >= 0.0 && target.orientAniso != 0.0)
+    throw std::runtime_error("give either orientation or orientationSpread, not both");
+  if (target.orientSpread >= sigmaIso)
+    throw std::runtime_error("orientationSpread must be smaller than " + std::to_string(sigmaIso) +
+                             " degrees (isotropic orientations)");
   loadBodies();
+  const bool orient = target.orientSpread >= 0.0 || target.orientAniso != 0.0;
+  double kOrient = target.orientAniso;
+  if (target.orientSpread > 0.0) kOrient = watsonFromSpread(target.orientSpread * M_PI / 180.0);
+  if (orient) {
+    for (const Body& B : bodies)
+      if (!B.oriented)
+        std::cerr << "@shapepack, WARNING: the " << target.shapeAxis << " axis of shape " << B.shape.name
+                  << " is not unique (equal moments of inertia): its orientation is left at random\n";
+    std::ostringstream os;
+    os << "orientation: " << target.shapeAxis << " axis, concentration k = " << kOrient
+       << (target.orientSpread == 0.0 ? " (aligned)" : "");
+    log(os.str());
+  }
+  lockAxis = orient && target.orientLock;
 
   std::mt19937_64 engine(target.seed);
   std::uniform_real_distribution<double> dist(0.0, 1.0);
@@ -311,16 +423,23 @@ void ShapePacker::init() {
     G.h0 = target.hmin + (target.hmax - target.hmin) * u01();
     const Body& B = bodies[G.body];
     Vs += B.shape.volume * G.h0 * G.h0 * G.h0;
-    // the longest axis is drawn first, then the rotation around it
-    vec3r u = (target.orientAniso == 0.0) ? randomDirectionWatson(0.0, u01)
-                                          : randomDirectionWatson(target.orientAniso, u01);
-    double half = M_PI * u01();
-    quat spin(sin(half) * B.longAxis, cos(half));
-    quat swing;
-    if (B.longAxis * u > -0.999999999)
-      swing.set_from_to(B.longAxis, u);
+    // an axis is drawn first, then the rotation around it
+    const bool controlled = orient && B.oriented;
+    const vec3r a = controlled ? B.mainAxis : B.longAxis;
+    vec3r u;
+    if (!controlled)
+      u = randomDirectionWatson(0.0, target.axis, u01);
+    else if (target.orientSpread == 0.0)
+      u = (u01() < 0.5 ? 1.0 : -1.0) * target.orientAxis;
     else
-      swing = quat(cross(B.longAxis, vec3r(B.longAxis.y, B.longAxis.z, B.longAxis.x)), 0.0);
+      u = randomDirectionWatson(kOrient, target.orientAxis, u01);
+    double half = M_PI * u01();
+    quat spin(sin(half) * a, cos(half));
+    quat swing;
+    if (a * u > -0.999999999)
+      swing.set_from_to(a, u);
+    else
+      swing = quat(cross(a, vec3r(a.y, a.z, a.x)), 0.0);
     G.Q = swing * spin;
     G.Q.normalize();
     grains.push_back(G);
@@ -371,6 +490,7 @@ void ShapePacker::init() {
 
   placeDilute();
   report.nematicInit = nematicOrder();
+  report.orientSpreadInit = orientationSpread();
 }
 
 /// Random sequential addition of the spheres of radius Rmax, with a size that makes it easy
@@ -901,7 +1021,7 @@ double ShapePacker::forces(double margin, double touch, double& maxOverlap) {
           }
     }
     F[i] = f;
-    T[i] = t;
+    T[i] = lockRotation(i, t);
   }
   maxOverlap = 0.0;
   double E = 0.0;
@@ -916,6 +1036,14 @@ double ShapePacker::forces(double margin, double touch, double& maxOverlap) {
   return E;
 }
 
+/// When the orientation is imposed, a grain may only turn around its principal axis, which keeps its direction
+vec3r ShapePacker::lockRotation(size_t i, const vec3r& w) const {
+  const Body& B = bodies[grains[i].body];
+  if (!lockAxis || !B.oriented) return w;
+  vec3r a = grains[i].Q * B.mainAxis;
+  return (w * a) * a;
+}
+
 void ShapePacker::displace(const std::vector<vec3r>& u, const std::vector<vec3r>& w, double cap) {
   const size_t N = grains.size();
   double mx = 0.0;
@@ -925,9 +1053,10 @@ void ShapePacker::displace(const std::vector<vec3r>& u, const std::vector<vec3r>
     double k = len > cap ? cap / len : 1.0;
     mx = std::max(mx, std::min(len, cap));
     grains[i].x += k * u[i];
-    double ang = k * norm(w[i]);
+    const vec3r wi = lockRotation(i, w[i]);
+    double ang = k * norm(wi);
     if (ang > 0.0) {
-      vec3r ax = w[i] / norm(w[i]);
+      vec3r ax = wi / norm(wi);
       grains[i].Q = quat(sin(0.5 * ang) * ax, cos(0.5 * ang)) * grains[i].Q;
       grains[i].Q.normalize();
     }
@@ -1182,7 +1311,7 @@ int ShapePacker::newton(int nmax, double margin, double touch, double tolSel) {
           }
         }
         a[i] = f;
-        b[i] = t;
+        b[i] = lockRotation(i, t);
       }
     };
     auto dot = [&](const std::vector<vec3r>& a, const std::vector<vec3r>& b, const std::vector<vec3r>& c,
@@ -1288,7 +1417,7 @@ size_t ShapePacker::select(size_t wanted, const std::set<std::pair<uint32_t, uin
   const int nbins = 10;
   double prob[nbins], sum = 0.0;
   for (int b = 0; b < nbins; b++) {
-    prob[b] = std::max(1e-3, 1.0 + target.contactAniso * P2((b + 0.5) / nbins));
+    prob[b] = target.contactAnisoFree ? 1.0 : std::max(1e-3, 1.0 + target.contactAniso * P2((b + 0.5) / nbins));
     sum += prob[b];
   }
   double quota[nbins];
@@ -1356,7 +1485,7 @@ size_t ShapePacker::select(size_t wanted, const std::set<std::pair<uint32_t, uin
   int d0 = (int)ceil(target.coordination);
   for (int pass = 0; pass < 12 && have < wanted; pass++) {
     const int dmax = d0 + pass / 2;
-    const bool strict = pass < 8;
+    const bool strict = pass < 8 && !target.contactAnisoFree;  // no quota when the anisotropy is free
     for (Candidate& c : cand) {
       if (have >= wanted) break;
       const Pair& p = pairs[c.k];
@@ -1371,6 +1500,7 @@ size_t ShapePacker::select(size_t wanted, const std::set<std::pair<uint32_t, uin
 /// Removes selected pairs from the classes of |cos(theta)| that hold too many of them, the normals having rotated during
 /// the closure. Returns the number of removed pairs
 size_t ShapePacker::evict(size_t wanted) {
+  if (target.contactAnisoFree) return 0;
   const int nbins = 10;
   double quota[nbins], sum = 0.0;
   for (int b = 0; b < nbins; b++) sum += quota[b] = std::max(0.0, 1.0 + target.contactAniso * P2((b + 0.5) / nbins));
@@ -1711,7 +1841,7 @@ void ShapePacker::closeGaps() {
       n++;
     }
     const double aniso = n ? 5.0 * sumP2 / (double)n : 0.0;
-    const double errAniso = fabs(aniso - target.contactAniso);
+    const double errAniso = target.contactAnisoFree ? 0.0 : fabs(aniso - target.contactAniso);
     std::ostringstream os;
     os << "round " << round + 1 << ": " << added << " pairs added, " << res.second << " released, " << n << "/" << wanted
        << " closed, anisotropy " << aniso << (res.first ? "" : " (not admissible)");
@@ -1753,10 +1883,28 @@ void ShapePacker::closeGaps() {
 //  MEASUREMENTS
 // ==================================================================================================
 
+// the shapes whose axis is not unique are left out
 double ShapePacker::nematicOrder() const {
   double s = 0.0;
-  for (const Grain& g : grains) s += P2((g.Q * bodies[g.body].longAxis) * target.axis);
-  return s / (double)grains.size();
+  size_t n = 0;
+  for (const Grain& g : grains) {
+    if (!bodies[g.body].oriented) continue;
+    s += P2((g.Q * bodies[g.body].mainAxis) * target.orientAxis);
+    n++;
+  }
+  return n ? s / (double)n : 0.0;
+}
+
+double ShapePacker::orientationSpread() const {
+  double s = 0.0;
+  size_t n = 0;
+  for (const Grain& g : grains) {
+    if (!bodies[g.body].oriented) continue;
+    double t = acos(std::min(1.0, fabs((g.Q * bodies[g.body].mainAxis) * target.orientAxis)));
+    s += t * t;
+    n++;
+  }
+  return n ? sqrt(0.5 * s / (double)n) * 180.0 / M_PI : 0.0;
 }
 
 void ShapePacker::measure() {
@@ -1805,6 +1953,7 @@ void ShapePacker::measure() {
   for (size_t i = 0; i < grains.size(); i++)
     if (uf.find((uint32_t)i) == i) report.clusters++;
   report.nematic = nematicOrder();
+  report.orientSpread = orientationSpread();
   report.crossings = countCrossings();
   report.admissible = report.grown && report.maxOverlap <= tol && report.crossings == 0;
 }

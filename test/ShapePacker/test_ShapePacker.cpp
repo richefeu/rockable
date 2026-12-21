@@ -105,8 +105,17 @@ static void packing(const std::string& title, const std::string& shapeFile, cons
   check(nb == P.report.nbPairs, "same touching pairs with the functions of Rockable: " + std::to_string(nb));
   check(nb + 2 >= wanted && nb <= wanted, "wanted number of touching pairs: " + std::to_string(wanted));
   check(overlap < 2.0e-5, "largest overlap: " + std::to_string(overlap));
-  check(fabs(P.report.contactAniso - P.target.contactAniso) < 0.25,
-        "contact anisotropy: " + std::to_string(P.report.contactAniso));
+  if (P.target.contactAnisoFree)
+    std::cout << "          contact anisotropy (free): " << P.report.contactAniso << '\n';
+  else
+    check(fabs(P.report.contactAniso - P.target.contactAniso) < 0.25,
+          "contact anisotropy: " + std::to_string(P.report.contactAniso));
+  if (P.target.orientSpread >= 0.0) {
+    // the grains only turn around their axis: the drawn orientations are kept
+    check(fabs(P.report.orientSpread - P.report.orientSpreadInit) < 1e-6, "orientations kept");
+    check(fabs(P.report.orientSpread - P.target.orientSpread) < 1.0 + 0.15 * P.target.orientSpread,
+          "orientation spread: " + std::to_string(P.report.orientSpread) + " degrees");
+  }
 }
 
 int main(int argc, char const* argv[]) {
@@ -121,6 +130,10 @@ int main(int argc, char const* argv[]) {
             "shape jack 1 shape cube 1 h 5 1 0 0 5 0 0 0 5 solidFraction 0.3 coordination 4");
     packing("box with walls, polydisperse mixture", argv[1],
             "periodic 0 homothety 0.7 1.3 nbGrains 120 solidFraction 0.3 coordination 4");
+    packing("aligned capsules, free contact anisotropy", argv[1],
+            "shape capsule 1 nbGrains 120 solidFraction 0.45 coordination 3.5 orientationSpread 0 contactAnisotropy free");
+    packing("concave solids, long axes spread around x", argv[1],
+            "shape ell 1 nbGrains 120 solidFraction 0.35 coordination 4 orientationSpread 10 orientationAxis 1 0 0");
     packing("concave solids, with the local learning", argv[1],
             "shape ell 1 nbGrains 120 solidFraction 0.35 coordination 7 learning network learnGrains 60 learnPackings 20");
   } catch (const std::exception& e) {
