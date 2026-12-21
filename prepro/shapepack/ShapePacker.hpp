@@ -72,7 +72,7 @@ struct PackTargets {
 
   /// orientation of the grains: a principal axis u of each shape (long, middle or short) is drawn around a direction
   double orientAniso{0.0};        ///< concentration k of p(u) ~ exp(k (u.e)^2)
-  double orientSpread{-1.0};      ///< or the spread sigma, in degrees (< 0: not given), see README.md
+  double orientSpread{-1.0};      ///< or the mean angle between u and e, in degrees (< 0: not given)
   std::string shapeAxis{"long"};  ///< long, middle or short: the axis of smallest, middle or largest I/m
   vec3r orientAxis;               ///< the direction e (default: d)
   bool orientLock{true};          ///< the grains only turn around their principal axis, so the orientations are kept
@@ -107,7 +107,7 @@ struct PackReport {
   double contactAnisoInit{0.0};
   double nematic{0.0};        ///< <P2(u.e)> of the principal axes u
   double nematicInit{0.0};
-  double orientSpread{0.0};   ///< sqrt(<theta^2> / 2), in degrees, with theta = acos|u.e|
+  double orientSpread{0.0};   ///< mean angle <theta>, in degrees, with theta = acos|u.e|
   double orientSpreadInit{0.0};
   mat9r fabric;
   double maxOverlap{0.0};     ///< largest overlap (length)

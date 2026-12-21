@@ -334,8 +334,8 @@ vec3r ShapePacker::randomDirectionWatson(double k, const vec3r& d, const std::fu
   return c * d + s * cos(phi) * e1 + s * sin(phi) * e2;
 }
 
-/// <theta^2> for the density exp(k cos^2 theta) of an axis (theta in [0, pi/2])
-static double meanTheta2(double k) {
+/// <theta> for the density exp(k cos^2 theta) of an axis (theta in [0, pi/2])
+static double meanTheta(double k) {
   const int n = 20000;  // Simpson
   const double h = 0.5 * M_PI / n;
   double num = 0.0, den = 0.0;
@@ -343,21 +343,21 @@ static double meanTheta2(double k) {
     double t = i * h, c = cos(t);
     double w = (i == 0 || i == n) ? 1.0 : (i % 2 ? 4.0 : 2.0);
     double f = w * exp(k > 0.0 ? k * (c * c - 1.0) : k * c * c) * sin(t);
-    num += f * t * t;
+    num += f * t;
     den += f;
   }
   return num / den;
 }
 
-/// The concentration k of the Watson density exp(k (u.e)^2) such that sqrt(<theta^2> / 2) = sigma (in radians).
-/// For a small sigma, the two components of the tilt are Gaussian with the deviation sigma, and k = 1 / (2 sigma^2)
+/// The concentration k of the Watson density exp(k (u.e)^2) such that the mean angle <theta> = sigma (in radians).
+/// For a small sigma, the tilt is Gaussian (theta follows a Rayleigh law) and k = pi / (4 sigma^2)
 double ShapePacker::watsonFromSpread(double sigma) {
   const double kmax = 1.0e5;
-  if (sqrt(0.5 * meanTheta2(kmax)) >= sigma) return 1.0 / (2.0 * sigma * sigma);
+  if (meanTheta(kmax) >= sigma) return M_PI / (4.0 * sigma * sigma);
   double lo = std::log(1.0e-8), hi = std::log(kmax);  // sigma decreases as k increases
   for (int it = 0; it < 100; it++) {
     double mid = 0.5 * (lo + hi);
-    if (sqrt(0.5 * meanTheta2(exp(mid))) > sigma)
+    if (meanTheta(exp(mid)) > sigma)
       lo = mid;
     else
       hi = mid;
@@ -373,7 +373,7 @@ void ShapePacker::init() {
   if (!target.orientAxisGiven) target.orientAxis = target.axis;
   if (norm(target.orientAxis) == 0.0) throw std::runtime_error("orientationAxis is zero");
   target.orientAxis.normalize();
-  const double sigmaIso = sqrt(0.5 * (M_PI - 2.0)) * 180.0 / M_PI;  // isotropic orientations: 43.3 degrees
+  const double sigmaIso = 180.0 / M_PI;  // isotropic orientations: <theta> = 1 rad = 57.3 degrees
   if (target.orientSpread >= 0.0 && target.orientAniso != 0.0)
     throw std::runtime_error("give either orientation or orientationSpread, not both");
   if (target.orientSpread >= sigmaIso)
@@ -1901,10 +1901,10 @@ double ShapePacker::orientationSpread() const {
   for (const Grain& g : grains) {
     if (!bodies[g.body].oriented) continue;
     double t = acos(std::min(1.0, fabs((g.Q * bodies[g.body].mainAxis) * target.orientAxis)));
-    s += t * t;
+    s += t;
     n++;
   }
-  return n ? sqrt(0.5 * s / (double)n) * 180.0 / M_PI : 0.0;
+  return n ? s / (double)n * 180.0 / M_PI : 0.0;
 }
 
 void ShapePacker::measure() {

@@ -28,7 +28,7 @@ for the cell, overlaps), 1 for a wrong input. An admissible packing may still mi
 | `coordination z` | 4 | mean number of touching neighbours (0: nothing is imposed) |
 | `contactAnisotropy a` | 0 | in [-1, 2], see below; `free`: no quota, *a* is measured and not imposed |
 | `axis x y z` | 0 0 1 | direction *d* of the contact anisotropy |
-| `orientationSpread sigma` | | in degrees: the axes *u* of the grains are spread around *e*, see below |
+| `orientationSpread sigma` | | in degrees: mean angle between the axes *u* of the grains and *e*, see below |
 | `orientation k` | 0 | or the axes *u* are drawn with the density exp(*k* (*u.e*)²): *k* > 0 along *e*, *k* < 0 normal to it |
 | `orientationAxis x y z` | *d* | direction *e* of the orientation of the grains |
 | `shapeAxis long/middle/short` | long | the axis *u* of each shape: principal axis of inertia with the smallest, middle or largest moment |
@@ -54,10 +54,10 @@ picks one of the principal axes, *u*. It must be unique: an axis whose moment eq
 of a cube or of a sphere, the long axis of a disc) does not define a direction, and the orientation of this shape is left
 at random, with a warning.
 
-`orientationSpread sigma` draws *u* with the Watson density exp(*k* (*u.e*)²), *k* being chosen so that
-σ = √(⟨θ²⟩/2), with θ the angle between the axis *u* and *e* (θ ≤ 90°). For a small σ, the two components of the tilt
-are Gaussian with the standard deviation σ (k ≈ 1/(2σ²)). `sigma 0` aligns all the axes; σ tends to 43.3° for random
-orientations, which is the upper bound. The rotation around *u* is random.
+`orientationSpread sigma` draws *u* with the Watson density exp(*k* (*u.e*)²), *k* being chosen so that the mean angle
+⟨θ⟩ = σ, with θ the angle between the axis *u* and *e* (θ ≤ 90°). For a small σ, the tilt is Gaussian (θ follows a
+Rayleigh law) and k ≈ π/(4σ²). `sigma 0` aligns all the axes; σ tends to 57.3° (1 rad) for random orientations, which
+is the upper bound. The rotation around *u* is random.
 
 The report gives the measured `orientationSpread` (same definition, in degrees) and `nematicOrder` ⟨P₂(*u.e*)⟩, before
 (`...Init`) and after the closure of the gaps; the shapes whose axis is not unique are left out.
@@ -65,11 +65,11 @@ The report gives the measured `orientationSpread` (same definition, in degrees) 
 By default the orientations are locked: a grain may only turn around its axis *u*, so the measured spread is exactly
 the drawn one. This removes degrees of freedom, and the coordination that can be reached is lower: z ≤ 2f with f = 3
 for an axisymmetric shape (capsule), f = 4 otherwise. With `orientationLock 0`, the grains turn freely while they grow
-and touch; the orientations then drift (aligned capsules at phi = 0.5 end with σ ≈ 15°).
+and touch; the orientations then drift (aligned capsules at phi = 0.5 end with σ ≈ 20°).
 
 The orientation of the grains and the anisotropy of the contacts are coupled: aligned capsules touch by their sides, and
 imposing isotropic normals on them is slow and may fail, whereas `contactAnisotropy free` gives a ≈ -1. On 1000 capsules
-(aspect ratio 2, phi = 0.5, z = 4, aligned): 11 s with a = 0 imposed, 0.4 s with `free`.
+(aspect ratio 2, phi = 0.5, z = 4, aligned): about 10 s with a = 0 imposed, 0.4 s with `free`.
 
 ## Method
 
