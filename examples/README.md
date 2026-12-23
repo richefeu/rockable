@@ -141,6 +141,8 @@ repository clean during a training day, the folder can also be copied first:
 | 18 | [`bunnyFun/jellyBunny`](bunnyFun/jellyBunny)        | Jelly bunnies: soft particles (DCEM) on a mesh, their stability and viscosity  | < 1 s   |
 | 19 | [`bunnyFun/voronoiBunny`](bunnyFun/voronoiBunny)    | A Voronoi bunny: Neper and `tess2shape` (**needs Neper**), the time step of bonded cells | 6 min (4 threads) |
 | 20 | [`bunnyFun/bunnyBlocks`](bunnyFun/bunnyBlocks)      | A bunny in blocks: `stl2blocks`, a tree of plane cuts, a rolling cannonball, fragments by volume | 2 min (4 threads) |
+| 21 | [`nscd`](nscd)                                       | Rigid grains with the Non-Smooth Contact Dynamics (integrator `NSCD`)          | 10 min (4 threads) |
+| 21b | [`nscd_tests`](nscd_tests)                          | Validation of `NSCD` against analytical solutions                              | 5 s     |
 
 The times are those of the whole computation on a laptop, with one thread
 unless stated otherwise.

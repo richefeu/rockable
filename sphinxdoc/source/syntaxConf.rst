@@ -182,7 +182,7 @@ Computation options
 
   Choose the time-integration scheme to be used.
 
-  - **Options**: ``Euler``, ``velocityVerlet`` (default), ``Beeman``, or ``RungeKutta4``
+  - **Options**: ``Euler``, ``velocityVerlet`` (default), ``Beeman``, ``RungeKutta4``, or ``NSCD``
   - **Description**: This option determines the time-integration method for the simulation. For more details, 
 	see :ref:`IntegrationSchemes`.
 
@@ -430,7 +430,9 @@ given the parameters of the selected force law**.
      - Rolling stiffness :math:`k_r`. The resistant moment is computed only when
        it is strictly positive.
    * - ``murContact``
-     - Rolling resistance coefficient :math:`\mu_r`, used as a **length**.
+     - Rolling resistance coefficient :math:`\mu_r`, used as a **length** (dimensionless with :ref:`NSCD <NSCD>`).
+   * - ``mutContact``
+     - Twisting friction coefficient (dimensionless), only used by :ref:`NSCD <NSCD>`.
    * - ``en2Contact``
      - Squared normal restitution coefficient :math:`e_n^2`.
    * - ``en2ContactFromViscRate``

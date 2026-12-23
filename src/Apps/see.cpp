@@ -496,7 +496,8 @@ void resetColors(int mode, int rescale) {
         std::cout << "colorRangeMax = " << colorRangeMax << '\n';
       }
 
-      CT.setTableID(MATLAB_HOT);
+      // color table of the velocities (optional parameter of see.json, MATLAB_HOT by default)
+      CT.setTableID(params.contains("velocityColorTable") ? params["velocityColorTable"].get<int>() : MATLAB_HOT);
       CT.setSize(128);
       CT.setMinMax(params["colorRangeMin"].get<float>(), params["colorRangeMax"].get<float>());
       CT.Rebuild();
@@ -1999,6 +2000,21 @@ void buildMenu() {
 // Main function
 // =====================================================================
 
+// Batch mode: a screenshot is written in this file, and the application exits (option -s)
+std::string batchShotFileName;
+bool batchFitView = false;
+
+void batchShot(int /*value*/) {
+  if (batchFitView) {
+    fitView();
+  }
+  display();
+  glReadBuffer(GL_FRONT);
+  screenshot(batchShotFileName.c_str());
+  std::cout << "Screenshot written in " << batchShotFileName << std::endl;
+  exit(0);
+}
+
 int main(int argc, char* argv[]) {
 
   box.setInteractive(true);
@@ -2013,7 +2029,13 @@ int main(int argc, char* argv[]) {
     TCLAP::UnlabeledValueArg<std::string> nameArg("input", "Name of the conf-file", false, "conf0", "conf-file");
     TCLAP::ValueArg<std::string> trajFileNameArg("t", "traj", "Name of a trajectory file", false, "traj.txt", "string");
     TCLAP::ValueArg<int> verboseArg("v", "verbose", "Verbose level", false, 0, "int");
+    TCLAP::ValueArg<std::string> shotArg("s", "shot", "Batch mode: write a screenshot in this file and exit", false,
+                                         "", "string");
+    TCLAP::SwitchArg fitArg("f", "fit", "Batch mode: fit the view to the particles (the view direction is kept)",
+                            false);
 
+    cmd.add(shotArg);
+    cmd.add(fitArg);
     cmd.add(nameArg);
     cmd.add(trajFileNameArg);
     cmd.add(verboseArg);
@@ -2023,6 +2045,8 @@ int main(int argc, char* argv[]) {
     confFileName = nameArg.getValue();
     trajFileName = trajFileNameArg.getValue();
     verboseLevel = verboseArg.getValue();
+    batchShotFileName = shotArg.getValue();
+    batchFitView = fitArg.getValue();
   } catch (TCLAP::ArgException& e) {
     std::cerr << "error: " << e.error() << " for argument " << e.argId() << std::endl;
   }
@@ -2104,7 +2128,7 @@ int main(int argc, char* argv[]) {
     std::ofstream file("see.json");
     file << std::setw(4) << params;
   }
-  resetColors(params["colorMode"].get<int>(), 1);
+  resetColors(params["colorMode"].get<int>(), params["rescaleColorRange"].get<int>());
 
   // ==== Init the visualizer
   glText::init();
@@ -2152,6 +2176,10 @@ int main(int argc, char* argv[]) {
   if (eye.x == 0.0 && eye.y == 0.0 && eye.z == 1.0) {
     fitView();
   }
+  if (!batchShotFileName.empty()) {
+    glutTimerFunc(500, batchShot, 0);
+  }
+
   glutMainLoop();
   return 0;
 }

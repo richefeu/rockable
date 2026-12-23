@@ -1,0 +1,35 @@
+Rockable 21-08-2022
+
+# A cube on an inclined plane: the slope is modelled by tilting the gravity
+# (tan(theta) = 0.5, g = 9.81).
+# With mu = 0.4 < tan(theta), the cube slides with a = g (sin(theta) - mu cos(theta)) = 0.877433 m/s2
+#   -> vx(t=0.5) = 0.438717 m/s (x is along the slope)
+# With mu = 0.6 > tan(theta), the cube must not move at all.
+
+Integrator NSCD
+t 0
+tmax 0.5
+dt 1e-3
+interVerlet 1e-2
+interConf 0.05
+
+gravity 4.387165 -8.774330 0
+
+DVerlet 0.02
+dVerlet 0.01
+
+density 0 2700
+density 1 2700
+
+forceLaw Default
+muContact 0 1 0.4
+muContact 1 1 0.4
+
+NSCD_tol 1e-6
+
+iconf 0
+nDriven 1
+shapeFile shapes.shp
+Particles 2
+Plan 0 0 1.0   0 -0.05 0   0 0 0   0 0 0   1 0 0 0   0 0 0   0 0 0
+Cube 1 0 1.0   0 0.05 0   0 0 0   0 0 0   1 0 0 0   0 0 0   0 0 0

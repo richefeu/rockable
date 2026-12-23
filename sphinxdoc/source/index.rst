@@ -66,10 +66,10 @@ Features
   .. note:: 
      This task is currently handled with Lhassan Amarsid and Duc-Cuong Pham.
 
-- **Non-Smooth Contact Dynamics**: the NSCD approach, long utilized by our research group, is currently being integrated into Rockable. The theoretical modeling is complete, and the next phase involves implementation.
+- **Non-Smooth Contact Dynamics**: the NSCD approach, long utilized by our research group, is available for rigid R-shapes with the integrator ``NSCD``, as an alternative to the smooth DEM. See :ref:`NSCD`.
 
   .. note:: 
-     This task is currently handled with Saeid Nezamabadi and Farhang Radjai.
+     This is developed with Saeid Nezamabadi and Farhang Radjai.
 
 - **Homogeneously compliant particles**: a particle can be given a uniform, linear isotropic elastic or viscoelastic deformation, driven by its mean stress: the Discrete Compliant-Element Method (DCEM). This allows simulation of particle materials that can deform, such as soft particles, polymers, biological tissues, or cells of a bonded material whose fracture depends on the elastic energy they store. The objective is not to determine the kinematic field with a large quantity of degrees of freedom but rather to make certain ones possible. See :ref:`softParticles`.
 

@@ -19,11 +19,17 @@ Here is the console output when typing ``see --help``:
 
    USAGE:
    
-      ../../BUILD/see  [-v <int>] [-t <string>] [--] [--version] [-h]
-                       <conf-file>
+      ../../BUILD/see  [-f] [-s <string>] [-v <int>] [-t <string>] [--]
+                       [--version] [-h] <conf-file>
    
    
    Where:
+   
+      -f,  --fit
+        Batch mode: fit the view to the particles (the view direction is kept)
+   
+      -s <string>,  --shot <string>
+        Batch mode: write a screenshot in this file and exit
    
       -v <int>,  --verbose <int>
         Verbose level
