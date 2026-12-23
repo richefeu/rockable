@@ -1,6 +1,6 @@
 """Generates a gravitational deposit of cubes and spheres in a box (NSCD test).
 
-Usage: python3 gen_deposit.py [--n=6] [--ny=9] [--tmax=2.0] [--dt=...] [--dem [--kn=1e6]] [--static_nl]
+Usage: python3 gen_deposit.py [--n=6] [--ny=9] [--tmax=2.0] [--dt=...] [--seed=1] [--dem [--kn=1e6]] [--static_nl]
        (writes input.txt and shapes.shp in the current folder;
         n x n x ny particles, the box is sized accordingly;
         --dem: same deposit computed with the smooth DEM of Rockable, for comparison;
@@ -43,6 +43,7 @@ parser.add_argument("--dem", action="store_true", help="smooth DEM (velocity Ver
 parser.add_argument("--kn", type=float, default=1e6, help="normal (and tangential) stiffness for --dem")
 parser.add_argument("--dt", type=float, default=None, help="time step (default: 2e-4 for NSCD, scaled with kn for DEM)")
 parser.add_argument("--static_nl", action="store_true", help="neighbour list updated every interVerlet only")
+parser.add_argument("--seed", type=int, default=1, help="seed of the random initial state")
 opts = parser.parse_args()
 if opts.static_nl:
     HEADER = "\n".join(l for l in HEADER.split("\n") if not l.startswith(("dynamicUpdateNL", "dispUpdateNL", "angleUpdateNL")))
@@ -63,7 +64,7 @@ en2Contact 1 1 0.01
 elif opts.dt:
     HEADER = HEADER.replace("dt 2e-4", f"dt {opts.dt:g}")
 
-random.seed(1)
+random.seed(opts.seed)
 nx, nz, ny = opts.n, opts.n, opts.ny
 spacing = 0.15
 half = 0.5 * nx * spacing + 0.05  # interior half width of the box
