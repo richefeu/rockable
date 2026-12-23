@@ -1,0 +1,31 @@
+Rockable 21-08-2022
+
+# A sphere is thrown horizontally on a plane (NSCD).
+# Expected: after the impact, rolling without sliding with vx = 5/7 * 0.2 = 0.142857 m/s,
+# a constant kinetic energy, Etrans/Erot = 5/2, and fn = m.g = 56.806 N
+
+Integrator NSCD
+t 0
+tmax 0.5
+dt 1e-4
+interVerlet 1e-3
+interConf 0.01
+
+DVerlet 0.08
+dVerlet 0.02
+
+density 0 2700
+density 1 2700
+
+forceLaw Default
+muContact 0 1 0.3
+
+NSCD_en 0.1
+NSCD_tol 1e-6
+
+iconf 0
+nDriven 1
+shapeFile shapes.shp
+Particles 2
+Plan 0 0 1.0   0 -0.05 0   0 0 0   0 0 0   1 0 0 0   0 0 0   0 0 0
+Sphere 1 0 1.0   0.7 0.3 0   -0.2 0.0 0   0 0 0   1 0 0 0   0 0 0   0 0 0

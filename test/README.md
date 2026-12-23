@@ -3,6 +3,8 @@
 This folder holds the tests run by `ctest`: two unit tests of the r-shape skin
 mesh, and non-regression tests that run short simulations and compare the final
 configuration with a stored reference.
+The tests `NSCD_*` (they need Python 3) compare the integrator `NSCD` with
+analytical solutions, see `examples/nscd_tests`.
 
 ## Running the tests locally
 

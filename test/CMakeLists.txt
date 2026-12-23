@@ -73,3 +73,19 @@ if(ROCKABLE_ENABLE_SOFT_PARTICLES)
   add_regression_test(soft_viscous_cube
     soft_cube soft_viscous_cube.conf conf2 regression_soft_viscous_cube.conf)
 endif()
+
+# Validation of the integrator NSCD: comparisons with analytical solutions
+if(ROCKABLE_ENABLE_NSCD)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    set(NSCD_VALIDATE ${TEST_DIR}/../examples/nscd_tests/validate.py)
+    foreach(CASE sphere_plane cube_slope sphere_incline bouncing twisting capsule_rolling block_tipping rocking
+                 free_rotation delassus cube_vee table_slope)
+      add_test(NAME NSCD_${CASE}
+               COMMAND ${Python3_EXECUTABLE} -B ${NSCD_VALIDATE} $<TARGET_FILE:rockable>
+                       ${CMAKE_CURRENT_BINARY_DIR}/NSCD_${CASE} --only=${CASE})
+    endforeach()
+  else()
+    message(WARNING "Python 3 not found, the validation tests of NSCD are not run")
+  endif()
+endif()
