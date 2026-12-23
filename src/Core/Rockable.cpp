@@ -1848,8 +1848,15 @@ void Rockable::dynamicCheckUpdateNL() {
     if (tmp1 > maxDeltaPos * maxDeltaPos) {
       maxDeltaPos = sqrt(tmp1);
     }
-    deltaQ[i] += ((Particles[i].Q.dot(Particles[i].vrot)) *= dt);
-    double tmp2 = deltaQ[i].get_angle();
+    // rotation since the last update: composition with the rotation of angle |w| dt about w (world frame)
+    double wn = norm(Particles[i].vrot);
+    if (wn > 0.0) {
+      double half = 0.5 * wn * dt;
+      quat dq(Particles[i].vrot * (sin(half) / wn), cos(half));
+      deltaQ[i] = dq * deltaQ[i];
+      deltaQ[i].normalize();
+    }
+    double tmp2 = 2.0 * acos(std::min(1.0, fabs(deltaQ[i].s)));
     if (tmp2 > maxDeltaRot) {
       maxDeltaRot = tmp2;
     }
