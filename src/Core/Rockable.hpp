@@ -101,6 +101,9 @@
 #ifdef ROCKABLE_ENABLE_BOUNDARY
 #include "Boundaries/Boundary.hpp"
 #endif
+#ifdef ROCKABLE_ENABLE_NSCD
+#include "NSCD/NSCD.hpp"
+#endif
 
 class Rockable {
  public:
@@ -266,6 +269,10 @@ class Rockable {
   preComputeUpdate m_reorg;       ///< Some stuff to update in parallel forces and moments in OpenMP
 
  public:
+#ifdef ROCKABLE_ENABLE_NSCD
+  NSCD* cd{nullptr};  ///< Non-Smooth Contact Dynamics solver (integrator NSCD)
+#endif
+
   // Save/Load methods
   kwParser parser;
   void clearMemory();            ///< Clear the Particles and Interactions

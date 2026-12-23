@@ -34,7 +34,7 @@ message(STATUS "Installation prefix: ${CMAKE_INSTALL_PREFIX}")
 # ##############################################################################
 # OPTIONS
 #
-# The features that work (periodic cell, soft particles) are enabled by default,
+# The features that work (periodic cell, soft particles, NSCD) are enabled by default,
 # so that a default build, and in particular the continuous integration, compiles
 # and tests all of them. Each one has a cost, even when it is not used by a
 # computation: periodic boundary conditions add tests and corrections in the
@@ -53,6 +53,7 @@ option(ROCKABLE_ENABLE_PROFILING "Enable the time profiling" OFF)
 option(ROCKABLE_ENABLE_BOUNDARY "Enable the special boundaries like Ball or Cylinder" OFF)
 option(ROCKABLE_ENABLE_SOFT_PARTICLES "Enable the homogeneous deformation of particles (DCEM)" ON)
 option(ROCKABLE_ENABLE_PERIODIC "Enable full periodic boundary conditions" ON)
+option(ROCKABLE_ENABLE_NSCD "Enable the Non-Smooth Contact Dynamics (integrator NSCD)" ON)
 
 option(ROCKABLE_COMPILE_POSTPRO "Compile the application to run post-processing commands" ON)
 option(ROCKABLE_COMPILE_SEE "Compile the glut application to visualize the conf-files" ON)
@@ -86,6 +87,10 @@ endif()
 
 if(ROCKABLE_ENABLE_SOFT_PARTICLES)
   add_compile_options(-DROCKABLE_ENABLE_SOFT_PARTICLES)
+endif()
+
+if(ROCKABLE_ENABLE_NSCD)
+  add_compile_options(-DROCKABLE_ENABLE_NSCD)
 endif()
 
 # get the git tag of Rockable
@@ -191,6 +196,11 @@ file(
   ${CMAKE_SOURCE_DIR}/PostProcessors/*.cpp
   ${CMAKE_SOURCE_DIR}/PreproCommands/*.cpp
   ${CMAKE_SOURCE_DIR}/ProcessingTools/*.cpp)
+
+if(ROCKABLE_ENABLE_NSCD)
+  file(GLOB nscd_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/Core/NSCD/*.cpp)
+  list(APPEND core_object_files ${nscd_files})
+endif() # end of ROCKABLE_ENABLE_NSCD
 
 if(ROCKABLE_ENABLE_BOUNDARY)
   file(GLOB boundaries_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR} /Boundaries/*.cpp)

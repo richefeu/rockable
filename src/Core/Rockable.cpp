@@ -361,6 +361,12 @@ void Rockable::showBanner() {
 #else
   Logger::info("Compilation option: ROCKABLE_ENABLE_SOFT_PARTICLES = \033[1;31mNO\033[0m");
 #endif
+
+#ifdef ROCKABLE_ENABLE_NSCD
+  Logger::info("Compilation option: ROCKABLE_ENABLE_NSCD = \033[1;32mYES\033[0m");
+#else
+  Logger::info("Compilation option: ROCKABLE_ENABLE_NSCD = \033[1;31mNO\033[0m");
+#endif
 }
 
 /**
@@ -550,6 +556,13 @@ void Rockable::saveConf(const char* fname) {
 
   writeLawData(conf, "gcInnerBond");
   writeLawData(conf, "gcOuterBond");
+
+#ifdef ROCKABLE_ENABLE_NSCD
+  if (cd != nullptr) {
+    writeLawData(conf, "mutContact");
+    cd->write(conf);
+  }
+#endif
 
   conf << "ContactPartnership " << ctcPartnership.name << '\n';
   conf << "cellMinSizes " << cellMinSizes << '\n';
@@ -1058,6 +1071,29 @@ void Rockable::initParser() {
 
   parser.kwMap["gcInnerBond"] = __DO__(conf) { readLawData(conf, idGcInnerBond); };
   parser.kwMap["gcOuterBond"] = __DO__(conf) { readLawData(conf, idGcOuterBond); };
+
+  // Non-Smooth Contact Dynamics. The twisting friction coefficient is only used by NSCD (the rolling one is murContact)
+  parser.kwMap["mutContact"] = __DO__(conf) { readLawData(conf, dataTable.add("mutContact")); };
+  for (const std::string kw :
+       {"NSCD_en", "NSCD_et", "NSCD_tol", "NSCD_criterion", "NSCD_nIterAfterConv", "NSCD_iterMin", "NSCD_iterMax",
+        "NSCD_gapMax", "NSCD_gapFactor", "NSCD_gapCorrection", "NSCD_gapCorrectionTol", "NSCD_gapCorrectionVmax",
+        "NSCD_localIterMax", "NSCD_localSolver", "NSCD_ordering", "NSCD_parallel", "NSCD_warmStart",
+        "NSCD_reducedRadius", "NSCD_torqueCompliance", "NSCD_gyroscopic", "NSCD_logEvery", "NSCD_dumpDelassus"}) {
+#ifdef ROCKABLE_ENABLE_NSCD
+    parser.kwMap[kw] = [this, kw](std::istream& conf) {
+      if (cd == nullptr) {
+        cd = new NSCD(this);
+      }
+      cd->read(kw, conf);
+    };
+#else
+    parser.kwMap[kw] = [kw](std::istream& conf) {
+      std::string trash;
+      conf >> trash;
+      Logger::warn("{} is ignored (Rockable has been compiled without ROCKABLE_ENABLE_NSCD)", kw);
+    };
+#endif
+  }
 
   parser.kwMap["iconf"] = __GET__(conf, iconf);
   parser.kwMap["nDriven"] = __GET__(conf, nDriven);
@@ -2108,6 +2144,19 @@ void Rockable::setIntegrator(std::string& Name) {
   } else if (Name == "RungeKutta4") {
     integrationStep = [this]() { this->RungeKutta4Step(); };
     optionNames["Integrator"] = "RungeKutta4";
+  } else if (Name == "NSCD") {
+#ifdef ROCKABLE_ENABLE_NSCD
+    if (cd == nullptr) {
+      cd = new NSCD(this);
+    }
+    integrationStep = [this]() { this->cd->step(); };
+    optionNames["Integrator"] = "NSCD";
+#else
+    Logger::error("The integrator NSCD is not available (Rockable has been compiled without ROCKABLE_ENABLE_NSCD)");
+    if (interactiveMode == false) {  // the conf-files can still be visualised
+      exit(-1);
+    }
+#endif
   } else {
     Logger::warn("Integrator {} is unknown, Option remains: Integrator = {}", Name, optionNames["Integrator"]);
   }
@@ -2126,6 +2175,12 @@ void Rockable::initIntegrator() {
       Particles[i].RK4Data = std::make_shared<RK4MoreData>();
     }
   }
+
+#ifdef ROCKABLE_ENABLE_NSCD
+  if (optionNames["Integrator"] == "NSCD") {
+    cd->checkCompatibility();
+  }
+#endif
 
 #ifdef ROCKABLE_ENABLE_SOFT_PARTICLES
   // The viscoelastic strain is integrated over dt each time the accelerations are computed,
