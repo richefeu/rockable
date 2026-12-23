@@ -304,7 +304,7 @@ The format described here can be used as both input and output of a simulation.<
 <li><p><code class="docutils literal notranslate"><span class="pre">Integrator</span></code> (<em>string</em>) <strong>Option</strong></p>
 <p>Choose the time-integration scheme to be used.</p>
 <ul class="simple">
-<li><p><strong>Options</strong>: <code class="docutils literal notranslate"><span class="pre">Euler</span></code>, <code class="docutils literal notranslate"><span class="pre">velocityVerlet</span></code> (default), <code class="docutils literal notranslate"><span class="pre">Beeman</span></code>, or <code class="docutils literal notranslate"><span class="pre">RungeKutta4</span></code></p></li>
+<li><p><strong>Options</strong>: <code class="docutils literal notranslate"><span class="pre">Euler</span></code>, <code class="docutils literal notranslate"><span class="pre">velocityVerlet</span></code> (default), <code class="docutils literal notranslate"><span class="pre">Beeman</span></code>, <code class="docutils literal notranslate"><span class="pre">RungeKutta4</span></code>, or <code class="docutils literal notranslate"><span class="pre">NSCD</span></code></p></li>
 <li><dl class="simple">
 <dt><strong>Description</strong>: This option determines the time-integration method for the simulation. For more details,</dt><dd><p>see <a class="reference internal" href="integrationSchemes.html#integrationschemes"><span class="std std-ref">Integration schemes</span></a>.</p>
 </dd>
@@ -543,16 +543,19 @@ given the parameters of the selected force law</strong>.</p>
 it is strictly positive.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">murContact</span></code></p></td>
-<td><p>Rolling resistance coefficient <span class="math notranslate nohighlight">\(\mu_r\)</span>, used as a <strong>length</strong>.</p></td>
+<td><p>Rolling resistance coefficient <span class="math notranslate nohighlight">\(\mu_r\)</span>, used as a <strong>length</strong> (dimensionless with <a class="reference internal" href="integrationSchemes.html#nscd"><span class="std std-ref">NSCD</span></a>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">en2Contact</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mutContact</span></code></p></td>
+<td><p>Twisting friction coefficient (dimensionless), only used by <a class="reference internal" href="integrationSchemes.html#nscd"><span class="std std-ref">NSCD</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">en2Contact</span></code></p></td>
 <td><p>Squared normal restitution coefficient <span class="math notranslate nohighlight">\(e_n^2\)</span>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">en2ContactFromViscRate</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">en2ContactFromViscRate</span></code></p></td>
 <td><p>The same quantity, given the other way round: the value is the viscous
 damping rate <span class="math notranslate nohighlight">\(\alpha_n\)</span>, and <span class="math notranslate nohighlight">\(e_n^2\)</span> is deduced from it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscTContact</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscTContact</span></code></p></td>
 <td><p>Tangential viscosity, read only by the <code class="docutils literal notranslate"><span class="pre">GeoVisc</span></code> law.</p></td>
 </tr>
 </tbody>

@@ -169,10 +169,10 @@ such as MPI + OpenMP and GPU acceleration using CUDA or HIP backends.</p>
 <p>This task is currently handled with Lhassan Amarsid and Duc-Cuong Pham.</p>
 </div>
 </li>
-<li><p><strong>Non-Smooth Contact Dynamics</strong>: the NSCD approach, long utilized by our research group, is currently being integrated into Rockable. The theoretical modeling is complete, and the next phase involves implementation.</p>
+<li><p><strong>Non-Smooth Contact Dynamics</strong>: the NSCD approach, long utilized by our research group, is available for rigid R-shapes with the integrator <code class="docutils literal notranslate"><span class="pre">NSCD</span></code>, as an alternative to the smooth DEM. See <a class="reference internal" href="integrationSchemes.html#nscd"><span class="std std-ref">Non-Smooth Contact Dynamics (keyword NSCD)</span></a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>This task is currently handled with Saeid Nezamabadi and Farhang Radjai.</p>
+<p>This is developed with Saeid Nezamabadi and Farhang Radjai.</p>
 </div>
 </li>
 <li><p><strong>Homogeneously compliant particles</strong>: a particle can be given a uniform, linear isotropic elastic or viscoelastic deformation, driven by its mean stress: the Discrete Compliant-Element Method (DCEM). This allows simulation of particle materials that can deform, such as soft particles, polymers, biological tissues, or cells of a bonded material whose fracture depends on the elastic energy they store. The objective is not to determine the kinematic field with a large quantity of degrees of freedom but rather to make certain ones possible. See <a class="reference internal" href="softParticles.html#softparticles"><span class="std std-ref">Deformable particles (DCEM)</span></a>.</p>
@@ -305,6 +305,7 @@ such as MPI + OpenMP and GPU acceleration using CUDA or HIP backends.</p>
 <li class="toctree-l2"><a class="reference internal" href="integrationSchemes.html#velocity-verlet-scheme-keyword-velocityverlet-default">Velocity-Verlet scheme (keyword <code class="docutils literal notranslate"><span class="pre">velocityVerlet</span></code>, Default)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="integrationSchemes.html#beeman-scheme-keyword-beeman">Beeman scheme (keyword <code class="docutils literal notranslate"><span class="pre">Beeman</span></code>)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="integrationSchemes.html#runge-kutta-nystrom-4th-order-scheme-keyword-rungekutta4">Runge-Kutta-Nyström 4th-order scheme (keyword <code class="docutils literal notranslate"><span class="pre">RungeKutta4</span></code>)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="integrationSchemes.html#non-smooth-contact-dynamics-keyword-nscd">Non-Smooth Contact Dynamics (keyword <code class="docutils literal notranslate"><span class="pre">NSCD</span></code>)</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="periodicBoundaryConditions.html">Periodic boundary conditions</a><ul>

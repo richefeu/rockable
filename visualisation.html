@@ -127,11 +127,17 @@ The application <code class="docutils literal notranslate"><span class="pre">see
 <p>Here is the console output when typing <code class="docutils literal notranslate"><span class="pre">see</span> <span class="pre">--help</span></code>:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>USAGE:
 
-   ../../BUILD/see  [-v &lt;int&gt;] [-t &lt;string&gt;] [--] [--version] [-h]
-                    &lt;conf-file&gt;
+   ../../BUILD/see  [-f] [-s &lt;string&gt;] [-v &lt;int&gt;] [-t &lt;string&gt;] [--]
+                    [--version] [-h] &lt;conf-file&gt;
 
 
 Where:
+
+   -f,  --fit
+     Batch mode: fit the view to the particles (the view direction is kept)
+
+   -s &lt;string&gt;,  --shot &lt;string&gt;
+     Batch mode: write a screenshot in this file and exit
 
    -v &lt;int&gt;,  --verbose &lt;int&gt;
      Verbose level
