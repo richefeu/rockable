@@ -160,7 +160,8 @@ doc: UpdateNL [(string) Name]
 doc: Integrator [(string) Name]
 
   Time-integration scheme.
-  Possible Names are: 'velocityVerlet' (default), 'Euler', 'Beeman' or 'RungeKutta4'.
+  Possible Names are: 'velocityVerlet' (default), 'Euler', 'Beeman', 'RungeKutta4'
+  or 'NSCD' (Non-Smooth Contact Dynamics).
 
 [keyword] cellMinSizes
 doc: cellMinSizes [(double) value]
@@ -324,6 +325,143 @@ doc: muContact [(int) group1] [(int) group2] [(double) value]
 
 [keyword] krContact
 doc: krContact [(int) group1] [(int) group2] [(double) value]
+
+[keyword] mutContact
+doc: mutContact [(int) group1] [(int) group2] [(double) value]
+
+  Twisting friction coefficient (dimensionless), only used by the integrator NSCD
+
+[keyword] NSCD_en
+doc: NSCD_en [(double) value]
+
+  NSCD: normal restitution coefficient (Newton impact law), applied to impacts only.
+  Default: 0
+
+[keyword] NSCD_et
+doc: NSCD_et [(double) value]
+
+  NSCD: tangential restitution coefficient, applied to impacts only.
+  Default: 0
+
+[keyword] NSCD_tol
+doc: NSCD_tol [(double) value]
+
+  NSCD: tolerance of the convergence criterion.
+  Default: 1e-4
+
+[keyword] NSCD_criterion
+doc: NSCD_criterion [(string) value]
+
+  NSCD: convergence criterion: quadratic, C1, C2 or C3.
+  Default: quadratic
+
+[keyword] NSCD_nIterAfterConv
+doc: NSCD_nIterAfterConv [(int) value]
+
+  NSCD: number of consecutive iterations that must satisfy the criterion.
+  Default: 1
+
+[keyword] NSCD_iterMin
+doc: NSCD_iterMin [(int) value]
+
+  NSCD: minimum number of Gauss-Seidel iterations.
+  Default: 10
+
+[keyword] NSCD_iterMax
+doc: NSCD_iterMax [(int) value]
+
+  NSCD: maximum number of Gauss-Seidel iterations.
+  Default: 1000
+
+[keyword] NSCD_gapMax
+doc: NSCD_gapMax [(double) value]
+
+  NSCD: largest gap of the contacts given to the solver (negative: automatic, see NSCD_gapFactor).
+  Default: -1
+
+[keyword] NSCD_gapFactor
+doc: NSCD_gapFactor [(double) value]
+
+  NSCD: safety factor of the automatic gapMax, which is bounded by dVerlet.
+  Default: 3
+
+[keyword] NSCD_gapCorrection
+doc: NSCD_gapCorrection [(double) value]
+
+  NSCD: fraction of the interpenetration removed in one step (0: no correction).
+  Default: 0.2
+
+[keyword] NSCD_gapCorrectionTol
+doc: NSCD_gapCorrectionTol [(double) value]
+
+  NSCD: interpenetration that is not corrected (negative: g dt^2).
+  Default: -1
+
+[keyword] NSCD_gapCorrectionVmax
+doc: NSCD_gapCorrectionVmax [(double) value]
+
+  NSCD: maximum correction velocity (negative: automatic; to be set without gravity).
+  Default: -1
+
+[keyword] NSCD_localIterMax
+doc: NSCD_localIterMax [(int) value]
+
+  NSCD: maximum number of iterations of the local solver at each visit of a contact.
+  Default: 1
+
+[keyword] NSCD_localSolver
+doc: NSCD_localSolver [(int) value]
+
+  NSCD: local solver: 0 projected block Gauss-Seidel, 1 radial projection (exact for spheres only).
+  Default: 0
+
+[keyword] NSCD_ordering
+doc: NSCD_ordering [(int) value]
+
+  NSCD: ordering of the contacts: 0 neighbor list, 1 sorted along the gravity.
+  Default: 0
+
+[keyword] NSCD_parallel
+doc: NSCD_parallel [(int) value]
+
+  NSCD: parallel strategy: 0 sequential, 1 coloring of the contacts, 2 domain decomposition.
+  Default: 2
+
+[keyword] NSCD_warmStart
+doc: NSCD_warmStart [(double) value]
+
+  NSCD: factor applied to the impulses of the previous step to start the iterations.
+  Default: 1
+
+[keyword] NSCD_reducedRadius
+doc: NSCD_reducedRadius [(string) value]
+
+  NSCD: radius used by the rolling and twisting resistances: sphere, minkowski or curvature.
+  Default: sphere
+
+[keyword] NSCD_torqueCompliance
+doc: NSCD_torqueCompliance [(double) value]
+
+  NSCD: relative compliance that makes the contact torques unique.
+  Default: 1e-2
+
+[keyword] NSCD_gyroscopic
+doc: NSCD_gyroscopic [(string) value]
+
+  NSCD: integration of the gyroscopic term: midpoint or explicit.
+  Default: midpoint
+
+[keyword] NSCD_logEvery
+doc: NSCD_logEvery [(int) value]
+
+  NSCD: period (in steps) of the output of the convergence data in NSCD.txt (0: never).
+  Default: 0
+
+[keyword] NSCD_dumpDelassus
+doc: NSCD_dumpDelassus [(0/1) value]
+
+  NSCD: writes the Delassus operators of the first step in NSCD_delassus.txt (verification).
+  Default: 0
 
 [keyword] murContact
 doc: murContact [(int) group1] [(int) group2] [(double) value]
@@ -784,6 +922,7 @@ doc: nf [(int) numberOfFaces]
 [type] Beeman
 
 [type] RungeKutta4
+[type] NSCD
 
 # --- body forces
 

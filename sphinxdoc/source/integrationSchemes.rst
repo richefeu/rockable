@@ -176,3 +176,128 @@ and the position and the velocity at the end of the step are
    computation (the tangential forces of the contacts, for instance) then
    accumulate it as many times, and the viscoelastic soft particles (see
    :ref:`softParticles`) are only correct with ``Euler`` and ``velocityVerlet``.
+
+.. _NSCD:
+
+Non-Smooth Contact Dynamics (keyword ``NSCD``)
+----------------------------------------------
+
+The integrator ``NSCD`` is not another way of integrating the smooth DEM: it replaces the force laws. The
+particles are perfectly rigid, and the contact forces are the unknowns of the time step (Moreau-Jean scheme).
+They satisfy the Signorini condition (no interpenetration, no attraction), the Newton impact law, and the Coulomb
+friction, and they are computed for all the contacts together with a non-linear Gauss-Seidel algorithm.
+No contact stiffness is needed, and the time step is not limited by the
+stiffness of the particles. It is then usually larger than with the smooth DEM, but each step costs more.
+
+The velocities are those of the end of the step (implicit scheme), and the positions are updated with them:
+
+.. math::
+
+   \begin{cases}
+   \underline{v}_{t+\Delta t} &= \underline{v}_t + \frac{\Delta t}{m} \left( \underline{F}^\mbox{ext} + \sum_c \underline{f}_c \right) \\
+   \underline{x}_{t+\Delta t} &= \underline{x}_t + \underline{v}_{t+\Delta t} \Delta t
+   \end{cases}
+
+The shapes, the neighbor list, the driving system and the conf-files are those of the smooth DEM. The only parameters
+of the contacts are the friction coefficients ``muContact`` (sliding), ``murContact`` (rolling) and ``mutContact``
+(twisting). The last two are here **dimensionless**: they are multiplied by a reduced radius (``NSCD_reducedRadius``),
+and only apply to the pairs of bodies that touch each other through a single contact.
+
+.. code-block:: text
+
+   Integrator NSCD
+   dt 2e-4
+   muContact 0 1 0.3
+   muContact 1 1 0.5
+   NSCD_en 0.0
+   NSCD_tol 1e-4
+
+.. list-table:: Parameters of NSCD (all optional)
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Keyword
+     - Default
+     - Meaning
+   * - ``NSCD_en``
+     - 0
+     - Normal restitution coefficient (Newton impact law), applied to impacts only.
+   * - ``NSCD_et``
+     - 0
+     - Tangential restitution coefficient, applied to impacts only.
+   * - ``NSCD_tol``
+     - 1e-4
+     - Tolerance of the convergence criterion.
+   * - ``NSCD_criterion``
+     - quadratic
+     - Convergence criterion: quadratic, C1, C2 or C3.
+   * - ``NSCD_nIterAfterConv``
+     - 1
+     - Number of consecutive iterations that must satisfy the criterion.
+   * - ``NSCD_iterMin``
+     - 10
+     - Minimum number of Gauss-Seidel iterations.
+   * - ``NSCD_iterMax``
+     - 1000
+     - Maximum number of Gauss-Seidel iterations.
+   * - ``NSCD_gapMax``
+     - -1
+     - Largest gap of the contacts given to the solver (negative: automatic, see NSCD_gapFactor).
+   * - ``NSCD_gapFactor``
+     - 3
+     - Safety factor of the automatic gapMax, which is bounded by dVerlet.
+   * - ``NSCD_gapCorrection``
+     - 0.2
+     - Fraction of the interpenetration removed in one step (0: no correction).
+   * - ``NSCD_gapCorrectionTol``
+     - -1
+     - Interpenetration that is not corrected (negative: g dt^2).
+   * - ``NSCD_gapCorrectionVmax``
+     - -1
+     - Maximum correction velocity (negative: automatic; to be set without gravity).
+   * - ``NSCD_localIterMax``
+     - 1
+     - Maximum number of iterations of the local solver at each visit of a contact.
+   * - ``NSCD_localSolver``
+     - 0
+     - Local solver: 0 projected block Gauss-Seidel, 1 radial projection (exact for spheres only).
+   * - ``NSCD_ordering``
+     - 0
+     - Ordering of the contacts: 0 neighbor list, 1 sorted along the gravity.
+   * - ``NSCD_parallel``
+     - 2
+     - Parallel strategy: 0 sequential, 1 coloring of the contacts, 2 domain decomposition.
+   * - ``NSCD_warmStart``
+     - 1
+     - Factor applied to the impulses of the previous step to start the iterations.
+   * - ``NSCD_reducedRadius``
+     - sphere
+     - Radius used by the rolling and twisting resistances: sphere, minkowski or curvature.
+   * - ``NSCD_torqueCompliance``
+     - 1e-2
+     - Relative compliance that makes the contact torques unique.
+   * - ``NSCD_gyroscopic``
+     - midpoint
+     - Integration of the gyroscopic term: midpoint or explicit.
+   * - ``NSCD_logEvery``
+     - 0
+     - Period (in steps) of the output of the convergence data in NSCD.txt (0: never).
+   * - ``NSCD_dumpDelassus``
+     - 0
+     - Writes the Delassus operators of the first step in NSCD_delassus.txt (verification).
+
+When ``NSCD_logEvery`` is not 0, each line of ``NSCD.txt`` holds: the time, the number of contacts, the number of
+iterations, the final value of the criterion, the number of colors or domains, the number of interface contacts, the
+number of loaded contacts, and the mean number of iterations of the local solver.
+
+.. warning::
+
+   - A contact missing from the neighbor list creates an interpenetration. During fast flows, use
+     ``dynamicUpdateNL 1`` with ``dispUpdateNL`` of about a quarter of ``dVerlet``.
+   - The periodic cell is not handled (the computation stops). The bonds (breakable interfaces), the
+     spring joints, the deformation of the soft particles, the numerical damping and the velocity barriers
+     are ignored, with a warning.
+   - For less than a few thousand contacts, ``NSCD_parallel 0`` is generally faster.
+   - NSCD is enabled by the option ``ROCKABLE_ENABLE_NSCD`` of CMake (``ON`` by default).
+
+Examples are in the folders ``examples/nscd`` and ``examples/nscd_tests`` (comparisons with analytical solutions).
