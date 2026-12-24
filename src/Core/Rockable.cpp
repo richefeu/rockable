@@ -483,7 +483,8 @@ void Rockable::saveConf(const char* fname) {
       conf << "density " << grp << " " << density << '\n';
     }
   }
-  conf << "gravity " << gravity << '\n';
+  // shortest form that gives back exactly the same values (9.81 remains 9.81)
+  conf << fmt::format("gravity {} {} {}\n", gravity.x, gravity.y, gravity.z);
   if (bodyForce != nullptr) {
     conf << "BodyForce ";
     bodyForce->write(conf);
