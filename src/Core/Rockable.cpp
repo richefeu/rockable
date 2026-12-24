@@ -1429,7 +1429,33 @@ void Rockable::loadConf(const char* a_name) {
     double dt_2Saved = dt_2;
     dt = dt_2 = 0.0;
     freezeSoftParticles = true;
+#ifdef ROCKABLE_ENABLE_NSCD
+    // With NSCD, the forces are unknowns of the problem: they cannot be computed again by a force law (without
+    // stiffness, fn would be zero). Those read in the conf-file are kept, because they initiate the next step.
+    struct ReadForces {
+      Interaction* I;
+      double fn;
+      vec3r ft, mom;
+    };
+    std::vector<ReadForces> readForces;
+    if (optionNames["Integrator"] == "NSCD") {
+      for (auto& inters : m_vecInteractions) {
+        for (Interaction* I : inters) readForces.push_back({I, I->fn, I->ft, I->mom});
+      }
+    }
+#endif
     accelerations();
+#ifdef ROCKABLE_ENABLE_NSCD
+    if (optionNames["Integrator"] == "NSCD") {
+      activeInteractions.clear();
+      for (const ReadForces& r : readForces) {
+        r.I->fn = r.fn;
+        r.I->ft = r.ft;
+        r.I->mom = r.mom;
+        if (r.I->dn < 0.0 || r.fn > 0.0) activeInteractions.push_back(r.I);
+      }
+    }
+#endif
     freezeSoftParticles = false;
     dt = dtSaved;
     dt_2 = dt_2Saved;

@@ -19,6 +19,7 @@ Cases:
     delassus       Delassus operators of a random cluster vs finite differences
     cube_vee       cube sliding in a non-convex V-shaped trough (eight contacts with the same body)
     table_slope    non-convex 'table' (four legs) on a slope: normal forces of the downhill and uphill legs
+    restart        computation interrupted and restarted from a conf-file: same result as without interruption
 """
 import math
 import os
@@ -826,11 +827,44 @@ def case_table_slope(rk, wd):
         check(case, "N_up / N", Nup / N, 0.5 * (1 - arm / d * T / N), tol_rel=1e-6)
 
 
+def case_restart(rk, wd):
+    """Cube at rest in the inclined V-shaped trough of case_cube_vee. The packing is hyperstatic, so that the forces
+    depend on those of the previous step. A computation restarted from a conf-file must keep the forces of this file,
+    and give the same result as the computation without interruption."""
+    g, rho, mu = 9.81, 2500.0, 0.4
+    grav = (4.387, -8.774, 0)  # slope 0.5; few digits, because the conf-files give the gravity with 6 digits
+    t, dt = 0.1, 1e-3
+    b, r = 0.08, 0.005
+    shp, V, Im = box_shape(b, b, b, r, name="CubeR")
+    shp = vee_shape(1.0, 0.1, 0.005) + shp
+    inp = header(dt, 2 * t, t, grav, 0.02, 0.01, extra=f"density 0 {rho}\ndensity 1 {rho}\n"
+                 f"muContact 0 1 {mu}\nNSCD_tol 1e-4\nNSCD_iterMin 1")
+    inp += "nDriven 1\nshapeFile shapes.shp\nParticles 2\n"
+    inp += particle("Vee", 0, 1.0, (0, 0, 0))
+    inp += particle("CubeR", 1, 1.0, (0, (b / 2 + 0.005) * math.sqrt(2.0), 0),
+                    Q=(math.cos(math.pi / 8), math.sin(math.pi / 8), 0, 0))
+    parts, inters = run_case(rk, wd, "restart_full", shp, inp)
+    with open(os.path.join(wd, "restart_full", "conf1")) as f:
+        half = f.read()
+    parts2, inters2 = run_case(rk, wd, "restart_half", shp, half)
+
+    weight = rho * V * g
+    key = lambda I: tuple(I["pos"])
+    inters, inters2 = sorted(inters, key=key), sorted(inters2, key=key)
+    check("restart", "nb of interactions", float(len(inters2)), float(len(inters)), tol_abs=0.0)
+    diff = max(max(abs(I["fn"] - J["fn"]), norm([x - y for x, y in zip(I["ft"], J["ft"])]))
+               for I, J in zip(inters, inters2))
+    check("restart", "force change / (m g)", diff / weight, 0.0, tol_abs=1e-9)
+    check("restart", "position change", norm([x - y for x, y in zip(parts[1]["pos"], parts2[1]["pos"])]), 0.0,
+          tol_abs=1e-12)
+
+
 CASES = {"sphere_plane": case_sphere_plane, "cube_slope": case_cube_slope, "sphere_incline": case_sphere_incline,
          "bouncing": case_bouncing, "twisting": case_twisting, "capsule_rolling": case_capsule_rolling,
          "block_tipping": case_block_tipping, "rocking": case_rocking,
          "free_rotation": case_free_rotation, "delassus": case_delassus,
-         "cube_vee": case_cube_vee, "table_slope": case_table_slope}
+         "cube_vee": case_cube_vee, "table_slope": case_table_slope,
+         "restart": case_restart}
 
 
 def main():

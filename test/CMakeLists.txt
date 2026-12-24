@@ -80,7 +80,7 @@ if(ROCKABLE_ENABLE_NSCD)
   if(Python3_Interpreter_FOUND)
     set(NSCD_VALIDATE ${TEST_DIR}/../examples/nscd_tests/validate.py)
     foreach(CASE sphere_plane cube_slope sphere_incline bouncing twisting capsule_rolling block_tipping rocking
-                 free_rotation delassus cube_vee table_slope)
+                 free_rotation delassus cube_vee table_slope restart)
       add_test(NAME NSCD_${CASE}
                COMMAND ${Python3_EXECUTABLE} -B ${NSCD_VALIDATE} $<TARGET_FILE:rockable>
                        ${CMAKE_CURRENT_BINARY_DIR}/NSCD_${CASE} --only=${CASE})

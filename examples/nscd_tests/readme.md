@@ -10,6 +10,7 @@ python3 validate.py /path/to/rockable --only=sphere_plane      # a single case
 
 `validate.py` runs small simulations and compares them with analytical solutions: rolling and sliding, impacts,
 rolling and twisting resistances, tipping, rocking block, free rotation, Delassus operators, non-convex shapes.
+The case `restart` checks that a computation restarted from a conf-file gives the same result as without interruption.
 It is also run by `ctest` (tests `NSCD_*`).
 
 | File                     | Content                                                                   |
