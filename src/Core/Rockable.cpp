@@ -476,7 +476,8 @@ void Rockable::saveConf(const char* fname) {
   std::ofstream conf(fname);
 
   // All the parameters are written exactly, so that a computation can be restarted without rounding them
-  const std::locale defaultLocale = conf.imbue(std::locale(conf.getloc(), new ExactNumbers));
+  const std::locale exactNumbers(conf.getloc(), new ExactNumbers);
+  const std::locale defaultLocale = conf.imbue(exactNumbers);
 
   conf << "Rockable " << CONF_VERSION_DATE << '\n';  // format: progName version-date(dd-mm-yyyy)
   for (auto it = optionNames.begin(); it != optionNames.end(); ++it) {
@@ -650,7 +651,8 @@ void Rockable::saveConf(const char* fname) {
   for (size_t i = 0; i < Interfaces.size(); i++) {
     nbInterfaces += Interfaces[i].size();
   }
-  conf << "Interfaces " << nbInterfaces << std::fixed << std::setprecision(6) << '\n';
+  conf << "Interfaces " << nbInterfaces << '\n';
+  conf.imbue(exactNumbers);  // for dn0 and the parameters of the interfaces
   for (size_t i = 0; i < Interfaces.size(); i++) {
     std::set<BreakableInterface>::iterator it = Interfaces[i].begin();
     for (; it != Interfaces[i].end(); ++it) {

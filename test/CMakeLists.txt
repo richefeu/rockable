@@ -65,6 +65,10 @@ add_regression_test(bcm_two_cubes_stick
   bcm_two_cubes bcm_two_cubes_stick.conf conf15 regression_bcm_two_cubes.conf)
 add_regression_test(bcm_two_cubes_restart
   bcm_two_cubes bcm_two_cubes_restart.conf conf15 regression_bcm_two_cubes.conf)
+# Same case with parameters held by the interface (Gc = 2.7e-7): they must be read and written with all their digits.
+# The reference is the conf-file of the computation without interruption.
+add_regression_test(bcm_two_cubes_params_restart
+  bcm_two_cubes bcm_two_cubes_params_restart.conf conf6 regression_bcm_two_cubes_params.conf)
 
 if(ROCKABLE_ENABLE_SOFT_PARTICLES)
   # A soft cube squeezed between two platens, elastic and viscoelastic
