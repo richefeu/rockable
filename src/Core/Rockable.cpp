@@ -449,6 +449,16 @@ void Rockable::saveConf(int i) {
   saveConf(fname);
 }
 
+// Writes the floating-point numbers of a stream with the shortest form that gives back exactly the same value
+// (0.1 remains 0.1, and a computed value has up to 17 digits)
+struct ExactNumbers : std::num_put<char> {
+ protected:
+  iter_type do_put(iter_type out, std::ios_base&, char_type, double value) const override {
+    const std::string str = fmt::format("{}", value);
+    return std::copy(str.begin(), str.end(), out);
+  }
+};
+
 /**
  *   Save a configuration-file
  *
@@ -464,6 +474,9 @@ void Rockable::saveConf(const char* fname) {
 #endif
 
   std::ofstream conf(fname);
+
+  // All the parameters are written exactly, so that a computation can be restarted without rounding them
+  const std::locale defaultLocale = conf.imbue(std::locale(conf.getloc(), new ExactNumbers));
 
   conf << "Rockable " << CONF_VERSION_DATE << '\n';  // format: progName version-date(dd-mm-yyyy)
   for (auto it = optionNames.begin(); it != optionNames.end(); ++it) {
@@ -483,8 +496,7 @@ void Rockable::saveConf(const char* fname) {
       conf << "density " << grp << " " << density << '\n';
     }
   }
-  // shortest form that gives back exactly the same values (9.81 remains 9.81)
-  conf << fmt::format("gravity {} {} {}\n", gravity.x, gravity.y, gravity.z);
+  conf << "gravity " << gravity << '\n';
   if (bodyForce != nullptr) {
     conf << "BodyForce ";
     bodyForce->write(conf);
@@ -572,6 +584,7 @@ void Rockable::saveConf(const char* fname) {
   conf << "nDriven " << nDriven << '\n';
   conf << "shapeFile " << shapeFile << '\n';
   conf << "precision " << CommBox().precision << '\n';
+  conf.imbue(defaultLocale);
   conf << std::scientific << std::setprecision(CommBox().precision);
   conf << "Particles " << Particles.size() << '\n';
 
@@ -2959,7 +2972,7 @@ void Rockable::integrate() {
   Logger::trace("end saving first conf");
 
   PerfTimer ptimer;
-  size_t step = (size_t)(t / dt);  // suppose that the time-step has not been changed
+  size_t step = (size_t)std::llround(t / dt);  // suppose that the time-step has not been changed
   timeInUpdateNL = 0.0;
   timeInForceComputation = 0.0;
 

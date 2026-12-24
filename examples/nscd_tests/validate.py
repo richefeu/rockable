@@ -831,9 +831,9 @@ def case_restart(rk, wd):
     """Cube at rest in the inclined V-shaped trough of case_cube_vee. The packing is hyperstatic, so that the forces
     depend on those of the previous step. A computation restarted from a conf-file must keep the forces of this file,
     and give the same result as the computation without interruption."""
-    g, tan_t, rho, mu = 9.81, 0.5, 2500.0, 0.4
+    g, tan_t, rho, mu = 9.81, 0.5, 2512.3456789, 0.4
     th = math.atan(tan_t)
-    grav = (g * math.sin(th), -g * math.cos(th), 0)  # must be written with all its digits in the conf-files
+    grav = (g * math.sin(th), -g * math.cos(th), 0)  # like rho, must be written with all its digits
     t, dt = 0.1, 1e-3
     b, r = 0.08, 0.005
     shp, V, Im = box_shape(b, b, b, r, name="CubeR")
